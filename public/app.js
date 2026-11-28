@@ -1,0 +1,299 @@
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+const screens = ['home', 'lobby', 'game', 'result'];
+const colors = { red: 'Đỏ', yellow: 'Vàng', green: 'Xanh lá', blue: 'Xanh dương' };
+const avatars = ['#dfff35', '#ff7f8a', '#70a3ff', '#66d89a', '#ffd45c', '#c38aff'];
+let session = loadSession();
+let state = null;
+let pollTimer = null;
+let sending = false;
+
+init();
+
+function init() {
+  const invited = new URLSearchParams(location.search).get('room');
+  if (invited) $('#room-code').value = invited.toUpperCase().slice(0, 5);
+  $('#create-btn').addEventListener('click', createRoom);
+  $('#join-btn').addEventListener('click', joinRoom);
+  $('#room-code').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+  $('#start-btn').addEventListener('click', () => action('start'));
+  $('#rematch-btn').addEventListener('click', () => action('rematch'));
+  $('#copy-code').addEventListener('click', copyInvite);
+  $('#share-btn').addEventListener('click', shareInvite);
+  $('#draw-btn').addEventListener('click', () => action('draw'));
+  $('#draw-stack').addEventListener('click', () => { if (state?.currentPlayerId === state?.viewerId) action('draw'); });
+  $('#pass-btn').addEventListener('click', () => action('pass'));
+  $('#challenge-btn').addEventListener('click', () => action('challenge'));
+  $('#uno-btn').addEventListener('click', () => action('uno'));
+  $('#catch-btn').addEventListener('click', () => action('catch-uno'));
+  $('#rules-btn').addEventListener('click', () => $('#rules-dialog').showModal());
+  $$('[data-action="leave"]').forEach((button) => button.addEventListener('click', leave));
+  $$('#color-dialog .color-choice').forEach((button) => button.addEventListener('click', (event) => {
+    event.preventDefault();
+    const cardId = $('#color-dialog').dataset.cardId;
+    $('#color-dialog').close();
+    action('play', { cardId, color: button.value });
+  }));
+  if (session) reconnect(); else showScreen('home');
+}
+
+async function createRoom() {
+  const name = $('#nickname').value.trim();
+  try {
+    setBusy($('#create-btn'), true, 'Đang tạo…');
+    const data = await api('/api/rooms', { method: 'POST', body: { name } });
+    saveSession(data);
+    state = data.state;
+    render();
+    startPolling();
+  } catch (error) { showHomeError(error.message); }
+  finally { setBusy($('#create-btn'), false, 'Tạo phòng mới'); }
+}
+
+async function joinRoom() {
+  const name = $('#nickname').value.trim();
+  const code = $('#room-code').value.trim().toUpperCase();
+  try {
+    setBusy($('#join-btn'), true, 'Đang vào…');
+    const data = await api(`/api/rooms/${code}/join`, { method: 'POST', body: { name } });
+    saveSession(data);
+    state = data.state;
+    render();
+    startPolling();
+  } catch (error) { showHomeError(error.message); }
+  finally { setBusy($('#join-btn'), false, 'Vào phòng'); }
+}
+
+async function reconnect() {
+  try {
+    const data = await api(`/api/rooms/${session.code}/join`, { method: 'POST', body: { token: session.token, name: 'Khách' } });
+    saveSession(data);
+    state = data.state;
+    render();
+    startPolling();
+  } catch {
+    clearSession();
+    showScreen('home');
+  }
+}
+
+async function refresh() {
+  if (!session || sending) return;
+  try {
+    const next = await api(`/api/rooms/${session.code}/state`);
+    if (!state || next.revision !== state.revision || next.status !== state.status) {
+      state = next;
+      render();
+    }
+  } catch (error) {
+    if (error.status === 401 || error.status === 404) {
+      stopPolling();
+      clearSession();
+      showScreen('home');
+      toast('Phòng đã hết hạn hoặc phiên chơi không còn hợp lệ.');
+    }
+  }
+}
+
+async function action(name, body = {}) {
+  if (sending || !session) return;
+  sending = true;
+  renderControls();
+  try {
+    state = await api(`/api/rooms/${session.code}/${name}`, {
+      method: 'POST', body: { ...body, actionId: crypto.randomUUID() },
+    });
+    render();
+  } catch (error) { toast(error.message); }
+  finally { sending = false; renderControls(); }
+}
+
+function render() {
+  if (!state) return;
+  if (state.status === 'lobby') renderLobby();
+  else if (state.status === 'playing') renderGame();
+  else renderResult();
+}
+
+function renderLobby() {
+  showScreen('lobby');
+  $('#lobby-code').textContent = state.code;
+  $('#player-count').textContent = `${state.players.length}/6`;
+  $('#lobby-players').innerHTML = state.players.map((player, index) => `
+    <div class="lobby-player">
+      <span class="avatar" style="--avatar:${avatars[index % avatars.length]}">${initials(player.name)}</span>
+      <strong>${escapeHtml(player.name)}${player.id === state.viewerId ? ' (Bạn)' : ''}</strong>
+      ${player.isOwner ? '<span class="host-pill">CHỦ PHÒNG</span>' : ''}
+    </div>`).join('');
+  const isOwner = state.ownerId === state.viewerId;
+  $('#start-btn').classList.toggle('hidden', !isOwner);
+  $('#start-btn').disabled = sending || state.players.length < 2;
+  $('#start-note').textContent = isOwner
+    ? (state.players.length < 2 ? 'Cần ít nhất 2 người để bắt đầu' : 'Mọi người đã sẵn sàng?')
+    : 'Đang chờ chủ phòng bắt đầu';
+  $('#lobby-message').textContent = state.message;
+}
+
+function renderGame() {
+  showScreen('game');
+  $('#game-code').textContent = state.code;
+  $('#direction-badge').textContent = state.direction === 1 ? '↻ Xuôi chiều' : '↺ Ngược chiều';
+  const me = state.players.find((p) => p.id === state.viewerId);
+  const current = state.players.find((p) => p.id === state.currentPlayerId);
+  const others = state.players.filter((p) => p.id !== state.viewerId);
+  $('#opponents').innerHTML = others.map((player) => {
+    const index = state.players.findIndex((p) => p.id === player.id);
+    return `<div class="opponent ${player.id === state.currentPlayerId ? 'active' : ''}">
+      ${player.id === state.currentPlayerId ? '<i class="turn-dot"></i>' : ''}
+      <span class="avatar" style="--avatar:${avatars[index % avatars.length]}">${initials(player.name)}</span>
+      <span class="name">${escapeHtml(player.name)}</span>
+      <span class="cards-left">▰ ${player.cardCount}${player.unoDeclared ? ' · UNO' : ''}</span>
+    </div>`;
+  }).join('');
+  const mine = state.currentPlayerId === state.viewerId;
+  $('#turn-banner').textContent = mine ? 'Tới lượt bạn' : `Lượt của ${current?.name || '…'}`;
+  $('#turn-banner').classList.toggle('mine', mine);
+  $('#discard-slot').innerHTML = state.topCard ? cardHtml(state.topCard) : '';
+  $('#draw-count').textContent = state.drawCount;
+  $('#color-status').style.setProperty('--effective', colorValue(state.effectiveColor));
+  $('#color-status strong').textContent = colors[state.effectiveColor] || '—';
+  $('#game-message').textContent = state.pending
+    ? (state.pending.kind === 'draw2' ? `Phạt đang cộng dồn: +${state.pending.amount}` : `Đang chờ xử lý +4 · Màu ${colors[state.pending.color]}`)
+    : state.message;
+  $('#my-card-count').textContent = me?.cardCount || 0;
+  $('#my-hand').innerHTML = state.hand.map((card) => {
+    const playable = mine && canPlayLocal(card);
+    return cardHtml(card, `hand-card ${playable ? 'playable' : 'unplayable'} ${card.id === state.drawnCardId ? 'drawn' : ''}`, playable);
+  }).join('');
+  $$('.hand-card').forEach((element) => element.addEventListener('click', () => chooseCard(element.dataset.cardId)));
+  $$('.hand-card').forEach((element) => element.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); chooseCard(element.dataset.cardId); }
+  }));
+  renderControls();
+}
+
+function renderControls() {
+  if (!state || state.status !== 'playing') return;
+  const me = state.players.find((p) => p.id === state.viewerId);
+  const mine = state.currentPlayerId === state.viewerId;
+  const waitingAfterDraw = Boolean(state.drawnCardId);
+  $('#draw-btn').classList.toggle('hidden', !mine || waitingAfterDraw);
+  $('#draw-btn').textContent = state.pending ? `Nhận phạt +${state.pending.amount}` : 'Rút 1 lá';
+  $('#draw-btn').disabled = sending;
+  $('#pass-btn').classList.toggle('hidden', !mine || !waitingAfterDraw);
+  $('#pass-btn').disabled = sending;
+  $('#challenge-btn').classList.toggle('hidden', !(mine && state.pending?.canChallenge));
+  $('#challenge-btn').disabled = sending;
+  $('#catch-btn').classList.toggle('hidden', !state.unoTargetId || state.unoTargetId === state.viewerId);
+  $('#catch-btn').disabled = sending;
+  $('#uno-btn').disabled = sending || !(me?.cardCount === 1 || (mine && me?.cardCount === 2));
+}
+
+function renderResult() {
+  showScreen('result');
+  const winner = state.players.find((p) => p.id === state.winnerId);
+  const won = state.winnerId === state.viewerId;
+  $('#result-title').textContent = won ? 'Bạn thắng!' : `${winner?.name || 'Ai đó'} thắng!`;
+  $('#result-copy').textContent = won ? 'Một cú đổi chiều ngoạn mục.' : 'Ván sau lật ngược tình thế nhé.';
+  const sorted = [...state.players].sort((a, b) => a.cardCount - b.cardCount);
+  $('#result-players').innerHTML = sorted.map((player, index) => `
+    <div class="result-player">
+      <span class="avatar" style="--avatar:${avatars[state.players.indexOf(player) % avatars.length]}">${initials(player.name)}</span>
+      <strong>${escapeHtml(player.name)}${player.id === state.viewerId ? ' (Bạn)' : ''}</strong>
+      <span>${index === 0 ? '🏆' : `${player.cardCount} lá`}</span>
+    </div>`).join('');
+  const isOwner = state.ownerId === state.viewerId;
+  $('#rematch-btn').classList.toggle('hidden', !isOwner);
+  $('#result-copy').textContent += isOwner ? '' : ' Đang chờ chủ phòng chơi lại.';
+}
+
+function chooseCard(cardId) {
+  if (sending || state.currentPlayerId !== state.viewerId) return;
+  const card = state.hand.find((item) => item.id === cardId);
+  if (!canPlayLocal(card)) return toast('Lá này chưa thể đánh lúc này.');
+  if (card.type === 'wild' || card.type === 'wild4') {
+    $('#color-dialog').dataset.cardId = cardId;
+    $('#color-dialog').showModal();
+  } else action('play', { cardId });
+}
+
+function canPlayLocal(card) {
+  if (!card) return false;
+  if (state.drawnCardId && card.id !== state.drawnCardId) return false;
+  if (state.pending?.kind === 'draw2') return card.type === 'draw2' || (card.type === 'reverse' && card.color === state.pending.color);
+  if (state.pending?.kind === 'wild4') return card.type === 'reverse' && card.color === state.pending.color;
+  if (card.type === 'wild') return true;
+  if (card.type === 'wild4') return true;
+  return card.color === state.effectiveColor || card.type === state.topCard?.type ||
+    (card.type === 'number' && state.topCard?.type === 'number' && card.value === state.topCard.value);
+}
+
+function cardHtml(card, extraClass = '', interactive = false) {
+  const label = cardLabel(card);
+  const colorClass = card.color || 'wild-card';
+  return `<div class="card ${colorClass} ${extraClass}" ${interactive ? `role="button" tabindex="0" data-card-id="${card.id}"` : ''} aria-label="${label}">
+    <span class="corner">${cardSymbol(card)}</span><span class="face">${cardSymbol(card)}</span><span class="corner bottom">${cardSymbol(card)}</span>
+  </div>`;
+}
+
+function cardSymbol(card) {
+  if (card.type === 'number') return card.value;
+  if (card.type === 'skip') return '⊘';
+  if (card.type === 'draw2') return '+2';
+  if (card.type === 'reverse') return '↻<small>+2</small>';
+  if (card.type === 'wild4') return '+4';
+  return '✦';
+}
+
+function cardLabel(card) {
+  const types = { number: card.value, skip: 'Bỏ lượt', draw2: 'Cộng 2', reverse: 'Đảo chiều', wild: 'Đổi màu', wild4: 'Đổi màu cộng 4' };
+  return `${colors[card.color] || 'Đa màu'} ${types[card.type]}`;
+}
+
+function showScreen(name) {
+  screens.forEach((screen) => $(`#${screen}-screen`).classList.toggle('hidden', screen !== name));
+}
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(refresh, 900);
+}
+function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+
+function saveSession(data) {
+  session = { code: data.code, token: data.token, playerId: data.playerId };
+  localStorage.setItem('khong-cuoi-som-mo-session', JSON.stringify(session));
+}
+function loadSession() {
+  try { return JSON.parse(localStorage.getItem('khong-cuoi-som-mo-session')); } catch { return null; }
+}
+function clearSession() { localStorage.removeItem('khong-cuoi-som-mo-session'); session = null; state = null; }
+function leave() { stopPolling(); clearSession(); history.replaceState({}, '', '/'); showScreen('home'); }
+
+async function copyInvite() {
+  const link = inviteLink();
+  try { await navigator.clipboard.writeText(link); toast('Đã sao chép link mời!'); }
+  catch { await navigator.clipboard.writeText(state.code); toast('Đã sao chép mã phòng!'); }
+}
+async function shareInvite() {
+  const data = { title: 'Chơi Không Cưới Sớm Mô', text: `Vào phòng ${state.code} chơi Không Cưới Sớm Mô với mình nhé!`, url: inviteLink() };
+  if (navigator.share) { try { await navigator.share(data); } catch {} } else copyInvite();
+}
+function inviteLink() { return `${location.origin}/?room=${state.code}`; }
+
+async function api(url, options = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (session?.token) headers['X-Player-Token'] = session.token;
+  const response = await fetch(url, { ...options, headers, body: options.body ? JSON.stringify(options.body) : undefined });
+  const data = await response.json();
+  if (!response.ok) { const error = new Error(data.error || 'Có lỗi xảy ra.'); error.status = response.status; throw error; }
+  return data;
+}
+
+function colorValue(color) { return ({ red: '#f04452', yellow: '#f4c542', green: '#36ba73', blue: '#3e78e8' })[color] || '#777'; }
+function initials(name) { return name.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toUpperCase(); }
+function escapeHtml(value) { return String(value).replace(/[&<>'"]/g, (char) => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' })[char]); }
+function showHomeError(message) { $('#home-error').textContent = message; }
+function setBusy(button, busy, text) { button.disabled = busy; button.textContent = text; }
+let toastTimer;
+function toast(message) { clearTimeout(toastTimer); $('#toast').textContent = message; $('#toast').classList.add('show'); toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 2600); }

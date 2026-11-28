@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#10131f">
+  <meta name="description" content="Game bài Không Cưới Sớm Mô — chơi online 2–6 người ngay trên trình duyệt.">
+  <title>Game bài Không Cưới Sớm Mô</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <main id="home-screen" class="screen home-screen">
+      <section class="brand-block">
+        <div class="brand-mark">
+          <img src="/logo-khong-cuoi-som-mo.png" alt="Nhóm bạn Không Cưới Sớm Mô">
+          <span class="brand-spin" aria-hidden="true">↻</span><i>+2</i>
+        </div>
+        <p class="eyebrow">GAME BÀI ONLINE</p>
+        <h1>Không Cưới<br><em>Sớm Mô</em></h1>
+        <p class="tagline">Đổi màu. Lật thế cờ.<br>Chơi ngay với hội bạn.</p>
+      </section>
+
+      <section class="entry-card">
+        <label for="nickname">Biệt danh của bạn</label>
+        <input id="nickname" maxlength="18" autocomplete="nickname" placeholder="Ví dụ: Nam ngầu">
+        <button id="create-btn" class="btn btn-primary">Tạo phòng mới</button>
+        <div class="or"><span>hoặc tham gia</span></div>
+        <div class="join-row">
+          <input id="room-code" maxlength="5" inputmode="text" autocomplete="off" placeholder="MÃ PHÒNG" aria-label="Mã phòng">
+          <button id="join-btn" class="btn btn-light">Vào phòng</button>
+        </div>
+        <p id="home-error" class="form-error" role="alert"></p>
+      </section>
+      <footer>Không tài khoản · Không tải app · 2–6 người</footer>
+    </main>
+
+    <main id="lobby-screen" class="screen lobby-screen hidden">
+      <header class="topbar">
+        <button class="icon-btn" data-action="leave" aria-label="Rời phòng">×</button>
+        <div class="mini-logo"><img src="/logo-khong-cuoi-som-mo.png" alt=""> KHÔNG CƯỚI SỚM MÔ</div>
+        <button id="share-btn" class="icon-btn" aria-label="Chia sẻ phòng">⌁</button>
+      </header>
+      <section class="lobby-content">
+        <p class="eyebrow">PHÒNG CHỜ</p>
+        <h2>Rủ bạn vào chơi</h2>
+        <button id="copy-code" class="room-code-card">
+          <span>MÃ PHÒNG</span>
+          <strong id="lobby-code">-----</strong>
+          <small>Chạm để sao chép</small>
+        </button>
+        <div class="players-heading"><strong>Người chơi</strong><span id="player-count">0/6</span></div>
+        <div id="lobby-players" class="lobby-players"></div>
+        <p id="lobby-message" class="muted center">Đang chờ người chơi khác…</p>
+      </section>
+      <div class="bottom-action">
+        <button id="start-btn" class="btn btn-primary" disabled>Bắt đầu ván</button>
+        <p id="start-note">Cần ít nhất 2 người để bắt đầu</p>
+      </div>
+    </main>
+
+    <main id="game-screen" class="screen game-screen hidden">
+      <header class="game-header">
+        <div>
+          <span class="game-room">PHÒNG <b id="game-code">-----</b></span>
+          <span id="direction-badge" class="direction-badge">↻ Xuôi chiều</span>
+        </div>
+        <button id="rules-btn" class="icon-btn" aria-label="Xem luật">?</button>
+      </header>
+
+      <section id="opponents" class="opponents" aria-label="Người chơi khác"></section>
+
+      <section class="table-area">
+        <div id="turn-banner" class="turn-banner">Đang chờ…</div>
+        <div class="table-center">
+          <div class="draw-stack" id="draw-stack" role="button" tabindex="0" aria-label="Rút bài">
+            <div class="card back-card"><div class="back-logo"><img src="/logo-khong-cuoi-som-mo.png" alt=""><small>KHÔNG CƯỚI<br>SỚM MÔ</small></div></div>
+            <span id="draw-count" class="pile-count">0</span>
+          </div>
+          <div id="discard-slot" class="discard-slot"></div>
+        </div>
+        <div id="color-status" class="color-status"><i></i><span>Màu hiệu lực</span><strong>—</strong></div>
+        <p id="game-message" class="game-message">Ván bài bắt đầu</p>
+      </section>
+
+      <section class="hand-area">
+        <div class="hand-toolbar">
+          <span>BÀI CỦA BẠN <b id="my-card-count">0</b></span>
+          <button id="uno-btn" class="uno-btn" disabled>UNO!</button>
+        </div>
+        <div id="my-hand" class="my-hand" aria-label="Bài của bạn"></div>
+        <div id="action-bar" class="action-bar">
+          <button id="draw-btn" class="btn btn-light">Rút 1 lá</button>
+          <button id="pass-btn" class="btn btn-light hidden">Kết thúc lượt</button>
+          <button id="challenge-btn" class="btn btn-danger hidden">Thách thức +4</button>
+          <button id="catch-btn" class="btn btn-danger hidden">Bắt lỗi UNO!</button>
+        </div>
+      </section>
+    </main>
+
+    <main id="result-screen" class="screen result-screen hidden">
+      <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="result-mark">↻</div>
+      <p class="eyebrow">KẾT THÚC VÁN</p>
+      <h2 id="result-title">Bạn thắng!</h2>
+      <p id="result-copy">Một cú đổi chiều ngoạn mục.</p>
+      <div id="result-players" class="result-players"></div>
+      <div class="result-actions">
+        <button id="rematch-btn" class="btn btn-primary">Chơi lại cùng phòng</button>
+        <button data-action="leave" class="btn btn-ghost">Về màn hình chính</button>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="color-dialog" class="modal">
+    <form method="dialog">
+      <p class="eyebrow">CHỌN MÀU</p>
+      <h3>Màu tiếp theo là…</h3>
+      <div class="color-grid">
+        <button value="red" class="color-choice red">Đỏ</button>
+        <button value="yellow" class="color-choice yellow">Vàng</button>
+        <button value="green" class="color-choice green">Xanh lá</button>
+        <button value="blue" class="color-choice blue">Xanh dương</button>
+      </div>
+      <button value="cancel" class="btn btn-ghost">Hủy</button>
+    </form>
+  </dialog>
+
+  <dialog id="rules-dialog" class="modal rules-modal">
+    <form method="dialog">
+      <div class="modal-head"><h3>Luật nhanh</h3><button value="close" class="icon-btn">×</button></div>
+      <div class="rules-copy">
+        <p>Đánh lá cùng <b>màu</b>, cùng <b>số</b> hoặc cùng <b>ký hiệu</b>. Không đánh được thì rút 1 lá.</p>
+        <p><b>+2</b> có thể cộng dồn. Dùng <b>Đảo chiều đúng màu</b> để trả toàn bộ phạt cho người vừa đánh +2.</p>
+        <p>Với <b>+4</b>, bạn có thể nhận phạt, thách thức hoặc dùng Đảo chiều đúng màu đã chọn để trả 4 lá.</p>
+        <p>Hô <b>UNO!</b> khi còn 1 lá. Quên hô và bị bắt lỗi sẽ phải rút 2.</p>
+      </div>
+      <button value="close" class="btn btn-primary">Đã hiểu</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

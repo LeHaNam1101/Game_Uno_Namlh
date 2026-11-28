@@ -1,0 +1,15 @@
+{
+  "name": "khong-cuoi-som-mo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Game bài Không Cưới Sớm Mô chơi online trên trình duyệt",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "check": "node --check server.js && node --check src/game-engine.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
