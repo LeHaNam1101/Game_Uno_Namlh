@@ -2,7 +2,7 @@
   "name": "khong-cuoi-som-mo",
   "version": "1.0.0",
   "private": true,
-  "description": "Game bài Không Cưới Sớm Mô chơi online trên trình duyệt",
+  "description": "Game bài UNO chơi online trên trình duyệt",
   "type": "module",
   "scripts": {
     "start": "node server.js",

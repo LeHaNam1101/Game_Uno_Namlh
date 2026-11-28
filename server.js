@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   catchUno, challengeWild4, createRoom, declareUno, drawAction, joinRoom,
-  passAfterDraw, playCard, publicState, startGame, validateAction,
+  leaveRoom, passAfterDraw, playCard, publicState, startGame, validateAction,
 } from './src/game-engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +72,11 @@ async function handleApi(req, res) {
   else if (action === 'challenge') challengeWild4(room, player.id);
   else if (action === 'uno') declareUno(room, player.id);
   else if (action === 'catch-uno') catchUno(room, player.id);
+  else if (action === 'leave') {
+    const result = leaveRoom(room, player.id);
+    if (result.empty) rooms.delete(code);
+    return sendJson(res, 200, { left: true });
+  }
   else return sendJson(res, 404, { error: 'Hành động không tồn tại.' });
   return sendJson(res, 200, publicState(room, player.id));
 }
@@ -119,4 +124,4 @@ setInterval(() => {
   for (const [code, room] of rooms) if (room.createdAt < cutoff) rooms.delete(code);
 }, 60 * 60 * 1000).unref();
 
-server.listen(PORT, '0.0.0.0', () => console.log(`Game bài Không Cưới Sớm Mô đang chạy tại http://localhost:${PORT}`));
+server.listen(PORT, '0.0.0.0', () => console.log(`Game bài UNO đang chạy tại http://localhost:${PORT}`));

@@ -11,8 +11,6 @@ let sending = false;
 init();
 
 function init() {
-  const invited = new URLSearchParams(location.search).get('room');
-  if (invited) $('#room-code').value = invited.toUpperCase().slice(0, 5);
   $('#create-btn').addEventListener('click', createRoom);
   $('#join-btn').addEventListener('click', joinRoom);
   $('#room-code').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
@@ -147,7 +145,7 @@ function renderGame() {
       ${player.id === state.currentPlayerId ? '<i class="turn-dot"></i>' : ''}
       <span class="avatar" style="--avatar:${avatars[index % avatars.length]}">${initials(player.name)}</span>
       <span class="name">${escapeHtml(player.name)}</span>
-      <span class="cards-left">▰ ${player.cardCount}${player.unoDeclared ? ' · UNO' : ''}</span>
+      <span class="cards-left">${player.unoDeclared ? 'UNO!' : 'Bài đang giữ kín'}</span>
     </div>`;
   }).join('');
   const mine = state.currentPlayerId === state.viewerId;
@@ -195,12 +193,12 @@ function renderResult() {
   const won = state.winnerId === state.viewerId;
   $('#result-title').textContent = won ? 'Bạn thắng!' : `${winner?.name || 'Ai đó'} thắng!`;
   $('#result-copy').textContent = won ? 'Một cú đổi chiều ngoạn mục.' : 'Ván sau lật ngược tình thế nhé.';
-  const sorted = [...state.players].sort((a, b) => a.cardCount - b.cardCount);
-  $('#result-players').innerHTML = sorted.map((player, index) => `
+  const ordered = [...state.players].sort((a, b) => Number(b.id === state.winnerId) - Number(a.id === state.winnerId));
+  $('#result-players').innerHTML = ordered.map((player) => `
     <div class="result-player">
       <span class="avatar" style="--avatar:${avatars[state.players.indexOf(player) % avatars.length]}">${initials(player.name)}</span>
       <strong>${escapeHtml(player.name)}${player.id === state.viewerId ? ' (Bạn)' : ''}</strong>
-      <span>${index === 0 ? '🏆' : `${player.cardCount} lá`}</span>
+      <span>${player.id === state.winnerId ? '🏆' : 'Đã hoàn thành'}</span>
     </div>`).join('');
   const isOwner = state.ownerId === state.viewerId;
   $('#rematch-btn').classList.toggle('hidden', !isOwner);
@@ -222,9 +220,10 @@ function canPlayLocal(card) {
   if (state.drawnCardId && card.id !== state.drawnCardId) return false;
   if (state.pending?.kind === 'draw2') return card.type === 'draw2' || (card.type === 'reverse' && card.color === state.pending.color);
   if (state.pending?.kind === 'wild4') return card.type === 'reverse' && card.color === state.pending.color;
+  if (state.topCard?.type === 'wild' || state.topCard?.type === 'wild4') return card.color === state.effectiveColor;
   if (card.type === 'wild') return true;
   if (card.type === 'wild4') return true;
-  return card.color === state.effectiveColor || card.type === state.topCard?.type ||
+  return card.color === state.effectiveColor ||
     (card.type === 'number' && state.topCard?.type === 'number' && card.value === state.topCard.value);
 }
 
@@ -268,18 +267,36 @@ function loadSession() {
   try { return JSON.parse(localStorage.getItem('khong-cuoi-som-mo-session')); } catch { return null; }
 }
 function clearSession() { localStorage.removeItem('khong-cuoi-som-mo-session'); session = null; state = null; }
-function leave() { stopPolling(); clearSession(); history.replaceState({}, '', '/'); showScreen('home'); }
+async function leave() {
+  if (!session || sending) return;
+  if (!window.confirm('Bạn muốn rời phòng này?')) return;
+  sending = true;
+  try {
+    await api(`/api/rooms/${session.code}/leave`, {
+      method: 'POST', body: { actionId: crypto.randomUUID() },
+    });
+  } catch (error) {
+    if (error.status !== 401 && error.status !== 404) return toast(error.message);
+  } finally {
+    sending = false;
+  }
+  stopPolling();
+  clearSession();
+  history.replaceState({}, '', '/');
+  showScreen('home');
+  toast('Bạn đã rời phòng.');
+}
 
 async function copyInvite() {
-  const link = inviteLink();
-  try { await navigator.clipboard.writeText(link); toast('Đã sao chép link mời!'); }
+  const invite = `Game bài UNO\nMã phòng: ${state.code}\n${inviteLink()}`;
+  try { await navigator.clipboard.writeText(invite); toast('Đã sao chép link và mã phòng!'); }
   catch { await navigator.clipboard.writeText(state.code); toast('Đã sao chép mã phòng!'); }
 }
 async function shareInvite() {
-  const data = { title: 'Chơi Không Cưới Sớm Mô', text: `Vào phòng ${state.code} chơi Không Cưới Sớm Mô với mình nhé!`, url: inviteLink() };
+  const data = { title: 'Game bài UNO', text: `Vào Game bài UNO với mã phòng ${state.code} nhé!`, url: inviteLink() };
   if (navigator.share) { try { await navigator.share(data); } catch {} } else copyInvite();
 }
-function inviteLink() { return `${location.origin}/?room=${state.code}`; }
+function inviteLink() { return `${location.origin}/`; }
 
 async function api(url, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };

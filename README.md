@@ -1,6 +1,8 @@
-# Game bài Không Cưới Sớm Mô
+# Game bài UNO
 
-Game bài online 2–6 người lấy cảm hứng từ cơ chế ghép màu/số/ký hiệu, sử dụng tên gọi, biểu tượng và thiết kế riêng. Toàn bộ luật và trạng thái bài được máy chủ xác thực; trình duyệt không biết bài của người khác.
+Game bài online 2–6 người với cơ chế ghép cùng màu hoặc cùng số; lá ký hiệu khác màu không ghép được. Toàn bộ luật và trạng thái bài được máy chủ xác thực; trình duyệt không biết bài của người khác.
+
+Sau lá Đổi màu hoặc Đổi màu +4, người kế tiếp buộc phải đánh màu đã chọn. Nếu không có màu đó, máy chủ rút liên tiếp cho họ đến khi gặp lá đúng màu.
 
 ## Chạy trên máy
 
@@ -10,7 +12,7 @@ Yêu cầu Node.js 20 trở lên. Dự án không dùng dependency bên ngoài.
 npm start
 ```
 
-Mở `http://localhost:3000`. Để kiểm thử nhiều người, mở thêm cửa sổ ẩn danh hoặc một trình duyệt khác, rồi vào bằng mã phòng/link mời.
+Mở `http://localhost:3000`. Để kiểm thử nhiều người, mở thêm cửa sổ ẩn danh hoặc một trình duyệt khác, rồi vào bằng mã phòng. Link chỉ mở trang chủ; mỗi phòng được phân biệt bằng mã riêng.
 
 Kiểm tra tự động:
 

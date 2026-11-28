@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canPlay, card, catchUno, challengeWild4, createRoom, currentPlayer,
-  declareUno, drawAction, joinRoom, playCard, startGame,
+  declareUno, drawAction, joinRoom, leaveRoom, playCard, publicState, startGame,
 } from '../src/game-engine.js';
 
 function roomWithPlayers(count = 3) {
@@ -25,6 +25,91 @@ function roomWithPlayers(count = 3) {
 function fillPile(room, count = 30) {
   room.drawPile = Array.from({ length: count }, (_, i) => card(['red','blue','green','yellow'][i % 4], 'number', i % 10));
 }
+
+test('trạng thái công khai chỉ hiện số lá của chính người xem', () => {
+  const room = roomWithPlayers(3);
+  room.players[0].hand = [card('red', 'number', 1), card('blue', 'number', 2)];
+  room.players[1].hand = [card('green', 'number', 3)];
+  const state = publicState(room, room.players[0].id);
+  assert.equal(state.players[0].cardCount, 2);
+  assert.equal(state.players[1].cardCount, null);
+  assert.equal(state.players[2].cardCount, null);
+});
+
+test('chỉ ghép cùng màu hoặc cùng số, không ghép cùng ký hiệu khác màu', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  room.discardPile = [card('red', 'skip')];
+  room.effectiveColor = 'red';
+  assert.equal(canPlay(room, player, card('blue', 'skip')), false);
+  assert.equal(canPlay(room, player, card('red', 'draw2')), true);
+  room.discardPile = [card('red', 'number', 7)];
+  assert.equal(canPlay(room, player, card('blue', 'number', 7)), true);
+  assert.equal(canPlay(room, player, card('blue', 'number', 8)), false);
+});
+
+test('sau Đổi màu chỉ được đánh đúng màu đã chọn', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  room.discardPile = [card(null, 'wild')];
+  room.effectiveColor = 'yellow';
+  assert.equal(canPlay(room, player, card('yellow', 'number', 4)), true);
+  assert.equal(canPlay(room, player, card('red', 'number', 4)), false);
+  assert.equal(canPlay(room, player, card(null, 'wild')), false);
+});
+
+test('không có màu đã chọn thì rút đến khi gặp đúng màu và có thể đánh ngay', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  room.discardPile = [card(null, 'wild')];
+  room.effectiveColor = 'yellow';
+  player.hand = [card('red', 'number', 1)];
+  const yellow = card('yellow', 'number', 6);
+  room.drawPile = [yellow, card('blue', 'number', 3), card('green', 'number', 2)];
+  const result = drawAction(room, player.id);
+  assert.equal(result.drew, 3);
+  assert.equal(result.canPlay, true);
+  assert.equal(room.drawnThisTurn.cardId, yellow.id);
+  assert.equal(currentPlayer(room).id, player.id);
+});
+
+test('đã có màu được chọn thì không được rút thêm', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  room.discardPile = [card(null, 'wild')];
+  room.effectiveColor = 'blue';
+  player.hand = [card('blue', 'skip')];
+  assert.throws(() => drawAction(room, player.id), /đang có lá màu/);
+});
+
+test('chủ phòng rời phòng chờ thì quyền chủ phòng chuyển cho người tiếp theo', () => {
+  const room = createRoom('An', () => 0.42);
+  const nextOwner = joinRoom(room, 'Bình');
+  const result = leaveRoom(room, room.ownerId);
+  assert.equal(result.empty, false);
+  assert.equal(room.players.length, 1);
+  assert.equal(room.ownerId, nextOwner.id);
+  assert.equal(nextOwner.isOwner, true);
+});
+
+test('người đang tới lượt rời giữa ván thì lượt chuyển đúng và chuỗi phạt kết thúc', () => {
+  const room = roomWithPlayers(3);
+  const leavingId = room.players[0].id;
+  const nextId = room.players[1].id;
+  room.pending = { kind: 'draw2', amount: 2, color: 'red', lastAttackerId: room.players[2].id };
+  leaveRoom(room, leavingId);
+  assert.equal(room.players.length, 2);
+  assert.equal(currentPlayer(room).id, nextId);
+  assert.equal(room.pending, null);
+});
+
+test('còn một người sau khi đối thủ rời thì người còn lại thắng', () => {
+  const room = roomWithPlayers(2);
+  const winnerId = room.players[1].id;
+  leaveRoom(room, room.players[0].id);
+  assert.equal(room.status, 'finished');
+  assert.equal(room.winnerId, winnerId);
+});
 
 test('A +2 đỏ → B Đảo chiều đỏ → A rút 2, chiều giữ nguyên, tới C', () => {
   const room = roomWithPlayers(3);
