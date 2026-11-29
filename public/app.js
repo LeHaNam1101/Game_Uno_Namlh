@@ -176,7 +176,7 @@ function renderControls() {
   const mine = state.currentPlayerId === state.viewerId;
   const waitingAfterDraw = Boolean(state.drawnCardId);
   $('#draw-btn').classList.toggle('hidden', !mine || waitingAfterDraw);
-  $('#draw-btn').textContent = state.pending ? `Nhận phạt +${state.pending.amount}` : 'Rút 1 lá';
+  $('#draw-btn').textContent = state.pending ? `Nhận phạt +${state.pending.amount}` : 'Rút đến lá hợp lệ';
   $('#draw-btn').disabled = sending;
   $('#pass-btn').classList.toggle('hidden', !mine || !waitingAfterDraw);
   $('#pass-btn').disabled = sending;
@@ -220,9 +220,10 @@ function canPlayLocal(card) {
   if (state.drawnCardId && card.id !== state.drawnCardId) return false;
   if (state.pending?.kind === 'draw2') return card.type === 'draw2' || (card.type === 'reverse' && card.color === state.pending.color);
   if (state.pending?.kind === 'wild4') return card.type === 'reverse' && card.color === state.pending.color;
-  if (state.topCard?.type === 'wild' || state.topCard?.type === 'wild4') return card.color === state.effectiveColor;
+  if (!state.topCard) return true;
   if (card.type === 'wild') return true;
   if (card.type === 'wild4') return true;
+  if (state.topCard.type === 'wild' || state.topCard.type === 'wild4') return card.color === state.effectiveColor;
   return card.color === state.effectiveColor ||
     (card.type === 'number' && state.topCard?.type === 'number' && card.value === state.topCard.value);
 }

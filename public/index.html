@@ -93,7 +93,7 @@
         </div>
         <div id="my-hand" class="my-hand" aria-label="Bài của bạn"></div>
         <div id="action-bar" class="action-bar">
-          <button id="draw-btn" class="btn btn-light">Rút 1 lá</button>
+          <button id="draw-btn" class="btn btn-light">Rút đến lá hợp lệ</button>
           <button id="pass-btn" class="btn btn-light hidden">Kết thúc lượt</button>
           <button id="challenge-btn" class="btn btn-danger hidden">Thách thức +4</button>
           <button id="catch-btn" class="btn btn-danger hidden">Bắt lỗi UNO!</button>
@@ -133,8 +133,9 @@
     <form method="dialog">
       <div class="modal-head"><h3>Luật nhanh</h3><button value="close" class="icon-btn">×</button></div>
       <div class="rules-copy">
-        <p>Chỉ đánh lá cùng <b>màu</b>, hoặc lá số có cùng <b>số</b>. Hai lá ký hiệu giống nhau nhưng khác màu không ghép được. Không đánh được thì rút 1 lá.</p>
-        <p>Sau lá <b>Đổi màu</b> hoặc <b>Đổi màu +4</b>, người kế tiếp phải đánh đúng màu đã chọn. Nếu không có, họ rút liên tiếp đến khi gặp lá đúng màu.</p>
+        <p>Mỗi người nhận 7 lá. Người đầu tiên tự đánh một lá để mở bàn.</p>
+        <p>Đánh lá cùng <b>màu</b>, lá số cùng <b>số</b> hoặc lá chức năng hợp lệ. Nếu không có lá đánh được, máy chủ rút từng lá đến khi gặp lá hợp lệ.</p>
+        <p>Lá vừa rút hợp lệ có thể đánh ngay. Nếu chồng bài hết sau khi xáo lại mà vẫn không có lá hợp lệ, người chơi mất lượt.</p>
         <p><b>+2</b> có thể cộng dồn. Dùng <b>Đảo chiều đúng màu</b> để trả toàn bộ phạt cho người vừa đánh +2.</p>
         <p>Với <b>+4</b>, bạn có thể nhận phạt, thách thức hoặc dùng Đảo chiều đúng màu đã chọn để trả 4 lá.</p>
         <p>Hô <b>UNO!</b> khi còn 1 lá. Quên hô và bị bắt lỗi sẽ phải rút 2.</p>

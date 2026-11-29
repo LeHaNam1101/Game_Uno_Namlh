@@ -109,13 +109,9 @@ export function startGame(room, requesterId, deckOverride = null) {
   for (let i = 0; i < 7; i += 1) {
     for (const player of room.players) player.hand.push(takeTop(room));
   }
-  let openingIndex = room.drawPile.findIndex((c) => c.type === 'number');
-  if (openingIndex < 0) openingIndex = room.drawPile.length - 1;
-  const [opening] = room.drawPile.splice(openingIndex, 1);
-  room.discardPile.push(opening);
-  room.effectiveColor = opening.color;
+  room.effectiveColor = null;
   room.status = 'playing';
-  update(room, `${room.players[0].name} đi trước`);
+  update(room, `${room.players[0].name} đánh lá mở bàn`);
 }
 
 export function canPlay(room, player, candidate) {
@@ -127,13 +123,12 @@ export function canPlay(room, player, candidate) {
     return candidate.type === 'reverse' && candidate.color === room.pending.color;
   }
   const top = topCard(room);
-  if (top?.type === 'wild' || top?.type === 'wild4') {
-    return candidate.color === room.effectiveColor;
-  }
+  if (!top) return true;
   if (candidate.type === 'wild') return true;
   // +4 có thể được đánh như một cú "liều"; máy chủ ghi lại tính hợp lệ bí mật
   // để người kế tiếp có thể thách thức. Nếu bị phát hiện, người đánh chịu phạt.
   if (candidate.type === 'wild4') return true;
+  if (top.type === 'wild' || top.type === 'wild4') return candidate.color === room.effectiveColor;
   return candidate.color === room.effectiveColor ||
     (candidate.type === 'number' && top.type === 'number' && candidate.value === top.value);
 }
@@ -226,42 +221,25 @@ export function drawAction(room, playerId) {
     return { drew: amount, canPlay: false };
   }
   assert(!room.drawnThisTurn, 'Bạn đã rút bài trong lượt này.');
-  const top = topCard(room);
-  if (top?.type === 'wild' || top?.type === 'wild4') {
-    assert(!player.hand.some((candidate) => candidate.color === room.effectiveColor),
-      `Bạn đang có lá màu ${COLOR_LABELS[room.effectiveColor]}, hãy đánh lá đó.`);
-    let drawn = null;
-    let amount = 0;
-    do {
-      drawn = drawOne(room, player);
-      if (drawn) amount += 1;
-    } while (drawn && drawn.color !== room.effectiveColor);
-    player.unoDeclared = false;
-    if (!drawn) {
-      advance(room, 1);
-      update(room, `${player.name} đã rút ${amount} lá nhưng không còn lá màu ${COLOR_LABELS[room.effectiveColor]}`);
-      return { drew: amount, canPlay: false };
-    }
-    room.drawnThisTurn = { playerId, cardId: drawn.id };
-    update(room, `${player.name} rút ${amount} lá để tìm màu ${COLOR_LABELS[room.effectiveColor]} và có thể đánh ngay`);
-    return { drew: amount, canPlay: true, cardId: drawn.id };
-  }
-  const drawn = drawOne(room, player);
+  assert(!player.hand.some((candidate) => canPlay(room, player, candidate)),
+    'Bạn đang có lá hợp lệ, hãy đánh lá đó.');
+  let drawn = null;
+  let amount = 0;
+  do {
+    drawn = drawOne(room, player);
+    if (drawn) amount += 1;
+  } while (drawn && !canPlay(room, player, drawn));
   player.unoDeclared = false;
   if (!drawn) {
     advance(room, 1);
-    update(room, 'Không còn lá nào để rút');
-    return { drew: 0, canPlay: false };
+    update(room, amount > 0
+      ? `${player.name} đã rút ${amount} lá nhưng không còn lá hợp lệ và mất lượt`
+      : 'Không còn lá nào để rút, người chơi mất lượt');
+    return { drew: amount, canPlay: false };
   }
-  const playable = canPlay(room, player, drawn);
-  if (playable) {
-    room.drawnThisTurn = { playerId, cardId: drawn.id };
-    update(room, `${player.name} đã rút 1 lá và có thể đánh ngay`);
-  } else {
-    advance(room, 1);
-    update(room, `${player.name} đã rút 1 lá`);
-  }
-  return { drew: 1, canPlay: playable, cardId: drawn.id };
+  room.drawnThisTurn = { playerId, cardId: drawn.id };
+  update(room, `${player.name} rút ${amount} lá và có thể đánh ngay`);
+  return { drew: amount, canPlay: true, cardId: drawn.id };
 }
 
 export function passAfterDraw(room, playerId) {

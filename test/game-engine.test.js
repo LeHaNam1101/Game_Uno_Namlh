@@ -48,14 +48,14 @@ test('chỉ ghép cùng màu hoặc cùng số, không ghép cùng ký hiệu kh
   assert.equal(canPlay(room, player, card('blue', 'number', 8)), false);
 });
 
-test('sau Đổi màu chỉ được đánh đúng màu đã chọn', () => {
+test('sau Đổi màu được đánh đúng màu hoặc lá chức năng đổi màu hợp lệ', () => {
   const room = roomWithPlayers(3);
   const player = room.players[0];
   room.discardPile = [card(null, 'wild')];
   room.effectiveColor = 'yellow';
   assert.equal(canPlay(room, player, card('yellow', 'number', 4)), true);
   assert.equal(canPlay(room, player, card('red', 'number', 4)), false);
-  assert.equal(canPlay(room, player, card(null, 'wild')), false);
+  assert.equal(canPlay(room, player, card(null, 'wild')), true);
 });
 
 test('không có màu đã chọn thì rút đến khi gặp đúng màu và có thể đánh ngay', () => {
@@ -73,13 +73,50 @@ test('không có màu đã chọn thì rút đến khi gặp đúng màu và có
   assert.equal(currentPlayer(room).id, player.id);
 });
 
-test('đã có màu được chọn thì không được rút thêm', () => {
+test('đã có lá hợp lệ thì không được rút thêm', () => {
   const room = roomWithPlayers(3);
   const player = room.players[0];
   room.discardPile = [card(null, 'wild')];
   room.effectiveColor = 'blue';
   player.hand = [card('blue', 'skip')];
-  assert.throws(() => drawAction(room, player.id), /đang có lá màu/);
+  assert.throws(() => drawAction(room, player.id), /đang có lá hợp lệ/);
+});
+
+test('bắt đầu ván chia đúng 7 lá và để người đầu tiên tự mở bàn', () => {
+  const room = createRoom('An', () => 0.42);
+  joinRoom(room, 'Bình');
+  startGame(room, room.ownerId);
+  assert.equal(room.players[0].hand.length, 7);
+  assert.equal(room.players[1].hand.length, 7);
+  assert.equal(room.discardPile.length, 0);
+  assert.equal(room.effectiveColor, null);
+  assert.equal(currentPlayer(room).id, room.players[0].id);
+  assert.equal(canPlay(room, room.players[0], room.players[0].hand[0]), true);
+});
+
+test('không có lá hợp lệ thì rút từng lá đến khi gặp lá cùng số', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  player.hand = [card('blue', 'number', 1)];
+  const playable = card('blue', 'number', 5);
+  room.drawPile = [playable, card('green', 'number', 3), card('yellow', 'number', 2)];
+  const result = drawAction(room, player.id);
+  assert.equal(result.drew, 3);
+  assert.equal(result.canPlay, true);
+  assert.equal(room.drawnThisTurn.cardId, playable.id);
+  assert.equal(currentPlayer(room).id, player.id);
+});
+
+test('hết chồng bài mà không có lá hợp lệ thì mất lượt', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  const nextId = room.players[1].id;
+  player.hand = [card('blue', 'number', 1)];
+  room.drawPile = [card('green', 'number', 3), card('yellow', 'number', 2)];
+  const result = drawAction(room, player.id);
+  assert.equal(result.drew, 2);
+  assert.equal(result.canPlay, false);
+  assert.equal(currentPlayer(room).id, nextId);
 });
 
 test('chủ phòng rời phòng chờ thì quyền chủ phòng chuyển cho người tiếp theo', () => {
@@ -243,15 +280,15 @@ test('hô UNO trước khi đánh lá áp chót tránh bị bắt', () => {
 
 test('sau khi rút lá hợp lệ, máy chủ chỉ cho đánh chính lá vừa rút', () => {
   const room = roomWithPlayers(3);
-  const oldPlayable = card('red', 'number', 9);
+  const oldUnplayable = card('blue', 'number', 1);
   const drawnPlayable = card('red', 'number', 4);
-  room.players[0].hand = [oldPlayable, card('blue', 'number', 1)];
+  room.players[0].hand = [oldUnplayable, card('green', 'number', 2)];
   room.players[1].hand = [card('yellow', 'number', 2)];
   room.players[2].hand = [card('green', 'number', 3)];
   room.drawPile = [drawnPlayable];
   const result = drawAction(room, room.players[0].id);
   assert.equal(result.canPlay, true);
-  assert.throws(() => playCard(room, room.players[0].id, oldPlayable.id), /chỉ có thể đánh ngay lá vừa rút/);
+  assert.throws(() => playCard(room, room.players[0].id, oldUnplayable.id), /chỉ có thể đánh ngay lá vừa rút/);
   playCard(room, room.players[0].id, drawnPlayable.id);
   assert.equal(room.discardPile.at(-1).id, drawnPlayable.id);
 });

@@ -1,8 +1,6 @@
 # Game bài UNO
 
-Game bài online 2–6 người với cơ chế ghép cùng màu hoặc cùng số; lá ký hiệu khác màu không ghép được. Toàn bộ luật và trạng thái bài được máy chủ xác thực; trình duyệt không biết bài của người khác.
-
-Sau lá Đổi màu hoặc Đổi màu +4, người kế tiếp buộc phải đánh màu đã chọn. Nếu không có màu đó, máy chủ rút liên tiếp cho họ đến khi gặp lá đúng màu.
+Game bài online 2–6 người. Mỗi người nhận 7 lá và người đầu tiên tự đánh một lá để mở bàn. Lượt sau đánh lá cùng màu, lá số cùng số hoặc lá chức năng hợp lệ. Nếu không có lá hợp lệ, máy chủ rút từng lá đến khi gặp lá có thể đánh; nếu chồng bài hết sau khi xáo lại thì người chơi mất lượt. Toàn bộ luật và trạng thái bài được máy chủ xác thực; trình duyệt không biết bài của người khác.
 
 ## Chạy trên máy
 
