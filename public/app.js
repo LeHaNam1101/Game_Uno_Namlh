@@ -25,6 +25,7 @@ function init() {
   $('#uno-btn').addEventListener('click', () => action('uno'));
   $('#catch-btn').addEventListener('click', () => action('catch-uno'));
   $('#rules-btn').addEventListener('click', () => $('#rules-dialog').showModal());
+  window.addEventListener('resize', updateHandLayout, { passive: true });
   $$('[data-action="leave"]').forEach((button) => button.addEventListener('click', leave));
   $$('#color-dialog .color-choice').forEach((button) => button.addEventListener('click', (event) => {
     event.preventDefault();
@@ -163,11 +164,25 @@ function renderGame() {
     const playable = mine && canPlayLocal(card);
     return cardHtml(card, `hand-card ${playable ? 'playable' : 'unplayable'} ${card.id === state.drawnCardId ? 'drawn' : ''}`, playable);
   }).join('');
+  updateHandLayout();
   $$('.hand-card').forEach((element) => element.addEventListener('click', () => chooseCard(element.dataset.cardId)));
   $$('.hand-card').forEach((element) => element.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); chooseCard(element.dataset.cardId); }
   }));
   renderControls();
+}
+
+function updateHandLayout() {
+  const hand = $('#my-hand');
+  if (!hand || !state || state.status !== 'playing') return;
+  const count = state.hand.length;
+  const desktop = window.matchMedia('(min-width: 600px)').matches;
+  const baseColumns = desktop ? 12 : 7;
+  const maxRows = desktop ? 2 : 3;
+  const columns = Math.max(1, Math.min(count, Math.max(baseColumns, Math.ceil(count / maxRows))));
+  hand.style.setProperty('--hand-columns', columns);
+  hand.classList.toggle('dense', columns > 8);
+  hand.classList.toggle('very-dense', columns > 12);
 }
 
 function renderControls() {
@@ -221,9 +236,10 @@ function canPlayLocal(card) {
   if (state.pending?.kind === 'draw2') return card.type === 'draw2' || (card.type === 'reverse' && card.color === state.pending.color);
   if (state.pending?.kind === 'wild4') return card.type === 'reverse' && card.color === state.pending.color;
   if (!state.topCard) return true;
+  if (state.topCard.type === 'wild') return card.color === state.effectiveColor;
   if (card.type === 'wild') return true;
   if (card.type === 'wild4') return true;
-  if (state.topCard.type === 'wild' || state.topCard.type === 'wild4') return card.color === state.effectiveColor;
+  if (state.topCard.type === 'wild4') return card.color === state.effectiveColor;
   return card.color === state.effectiveColor ||
     (card.type === 'number' && state.topCard?.type === 'number' && card.value === state.topCard.value);
 }
