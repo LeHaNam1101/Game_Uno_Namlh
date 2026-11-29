@@ -48,14 +48,14 @@ test('chỉ ghép cùng màu hoặc cùng số, không ghép cùng ký hiệu kh
   assert.equal(canPlay(room, player, card('blue', 'number', 8)), false);
 });
 
-test('sau Đổi màu được đánh đúng màu hoặc lá chức năng đổi màu hợp lệ', () => {
+test('sau Đổi màu chỉ được đánh đúng màu đã chọn', () => {
   const room = roomWithPlayers(3);
   const player = room.players[0];
   room.discardPile = [card(null, 'wild')];
   room.effectiveColor = 'yellow';
   assert.equal(canPlay(room, player, card('yellow', 'number', 4)), true);
   assert.equal(canPlay(room, player, card('red', 'number', 4)), false);
-  assert.equal(canPlay(room, player, card(null, 'wild')), true);
+  assert.equal(canPlay(room, player, card(null, 'wild')), false);
 });
 
 test('không có màu đã chọn thì rút đến khi gặp đúng màu và có thể đánh ngay', () => {
@@ -65,11 +65,13 @@ test('không có màu đã chọn thì rút đến khi gặp đúng màu và có
   room.effectiveColor = 'yellow';
   player.hand = [card('red', 'number', 1)];
   const yellow = card('yellow', 'number', 6);
-  room.drawPile = [yellow, card('blue', 'number', 3), card('green', 'number', 2)];
+  const anotherWild = card(null, 'wild');
+  room.drawPile = [yellow, anotherWild, card('green', 'number', 2)];
   const result = drawAction(room, player.id);
   assert.equal(result.drew, 3);
   assert.equal(result.canPlay, true);
   assert.equal(room.drawnThisTurn.cardId, yellow.id);
+  assert.equal(player.hand.some((item) => item.id === anotherWild.id), true);
   assert.equal(currentPlayer(room).id, player.id);
 });
 
@@ -92,6 +94,23 @@ test('bắt đầu ván chia đúng 7 lá và để người đầu tiên tự m
   assert.equal(room.effectiveColor, null);
   assert.equal(currentPlayer(room).id, room.players[0].id);
   assert.equal(canPlay(room, room.players[0], room.players[0].hand[0]), true);
+});
+
+test('ván đầu chọn ngẫu nhiên người đánh mở bàn', () => {
+  const room = createRoom('An', () => 0.99);
+  const second = joinRoom(room, 'Bình');
+  startGame(room, room.ownerId);
+  assert.equal(currentPlayer(room).id, second.id);
+});
+
+test('ván tiếp theo do người thắng ván trước đánh mở bàn', () => {
+  const room = createRoom('An', () => 0.1);
+  const previousWinner = joinRoom(room, 'Bình');
+  startGame(room, room.ownerId);
+  room.status = 'finished';
+  room.winnerId = previousWinner.id;
+  startGame(room, room.ownerId);
+  assert.equal(currentPlayer(room).id, previousWinner.id);
 });
 
 test('không có lá hợp lệ thì rút từng lá đến khi gặp lá cùng số', () => {
