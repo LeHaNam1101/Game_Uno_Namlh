@@ -90,6 +90,7 @@ export function startGame(room, requesterId, deckOverride = null) {
   assert(room.ownerId === requesterId, 'Chỉ chủ phòng mới có thể bắt đầu.');
   assert(room.status === 'lobby' || room.status === 'finished', 'Ván đang diễn ra.');
   const activePlayers = room.players.filter((p) => p.connected);
+  const previousWinnerId = room.status === 'finished' ? room.winnerId : null;
   assert(activePlayers.length >= MIN_PLAYERS, 'Cần ít nhất 2 người đang kết nối.');
   room.players = activePlayers;
   room.players.forEach((p) => {
@@ -98,7 +99,10 @@ export function startGame(room, requesterId, deckOverride = null) {
     p.isOwner = p.id === room.ownerId;
   });
   room.direction = 1;
-  room.currentIndex = 0;
+  const previousWinnerIndex = room.players.findIndex((p) => p.id === previousWinnerId);
+  room.currentIndex = previousWinnerIndex >= 0
+    ? previousWinnerIndex
+    : Math.floor(room.random() * room.players.length);
   room.pending = null;
   room.drawnThisTurn = null;
   room.unoWindow = null;
@@ -111,7 +115,7 @@ export function startGame(room, requesterId, deckOverride = null) {
   }
   room.effectiveColor = null;
   room.status = 'playing';
-  update(room, `${room.players[0].name} đánh lá mở bàn`);
+  update(room, `${currentPlayer(room).name} đánh lá mở bàn`);
 }
 
 export function canPlay(room, player, candidate) {
@@ -124,11 +128,14 @@ export function canPlay(room, player, candidate) {
   }
   const top = topCard(room);
   if (!top) return true;
+  // Sau lá Đổi màu thường, người kế tiếp phải theo đúng màu đã chọn.
+  // Lá Đổi màu khác không được dùng để né màu và vòng rút chỉ dừng ở đúng màu đó.
+  if (top.type === 'wild') return candidate.color === room.effectiveColor;
   if (candidate.type === 'wild') return true;
   // +4 có thể được đánh như một cú "liều"; máy chủ ghi lại tính hợp lệ bí mật
   // để người kế tiếp có thể thách thức. Nếu bị phát hiện, người đánh chịu phạt.
   if (candidate.type === 'wild4') return true;
-  if (top.type === 'wild' || top.type === 'wild4') return candidate.color === room.effectiveColor;
+  if (top.type === 'wild4') return candidate.color === room.effectiveColor;
   return candidate.color === room.effectiveColor ||
     (candidate.type === 'number' && top.type === 'number' && candidate.value === top.value);
 }
