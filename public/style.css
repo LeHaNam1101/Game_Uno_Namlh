@@ -82,7 +82,7 @@ input:focus { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(223,255,53,.
 .bottom-action p { text-align: center; color: var(--muted); font-size: .73rem; margin: 7px 0 0; }
 
 /* Cards and game */
-.game-screen { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(220px, 1fr) auto; background: radial-gradient(ellipse at 50% 43%, #252c42 0%, #151925 55%, #10131f 100%); }
+.game-screen { height: 100dvh; min-height: 540px; overflow: hidden; display: grid; grid-template-rows: auto auto minmax(130px, 1fr) auto; background: radial-gradient(ellipse at 50% 43%, #252c42 0%, #151925 55%, #10131f 100%); }
 .game-header { padding-bottom: 4px; }
 .game-header > div { display: flex; gap: 8px; align-items: center; }
 .game-room { color: var(--muted); font-size: .7rem; letter-spacing: .09em; }
@@ -126,19 +126,25 @@ input:focus { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(223,255,53,.
 .color-status i { width: 10px; height: 10px; border-radius: 50%; background: var(--effective, #777); }
 .color-status strong { color: var(--ink); }
 .game-message { margin: 5px 0 0; color: #adb3c4; font-size: .72rem; text-align: center; min-height: 1em; }
-.hand-area { background: linear-gradient(180deg,rgba(25,29,43,.82),#151824); border-top: 1px solid #2d3244; padding: 8px 0 max(10px, env(safe-area-inset-bottom)); min-height: 190px; }
+.hand-area { background: linear-gradient(180deg,rgba(25,29,43,.82),#151824); border-top: 1px solid #2d3244; padding: 8px 0 max(10px, env(safe-area-inset-bottom)); min-height: 0; max-height: 58dvh; overflow: hidden; }
 .hand-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 0 16px 6px; color: var(--muted); font-size: .67rem; letter-spacing: .08em; font-weight: 800; }
 .hand-toolbar b { background: #353b50; color: var(--ink); border-radius: 10px; padding: 2px 6px; }
 .uno-btn { border: 2px solid var(--acid); color: var(--acid); background: transparent; border-radius: 11px; padding: 6px 12px; font-weight: 1000; transform: rotate(-2deg); cursor: pointer; }
 .uno-btn:not(:disabled) { color: var(--acid-ink); background: var(--acid); animation: pulse 1.2s infinite; }
 .uno-btn:disabled { opacity: .4; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(223,255,53,.1); } }
-.my-hand { display: flex; overflow-x: auto; gap: 7px; padding: 3px 16px 8px; scroll-snap-type: x proximity; min-height: 119px; }
-.my-hand .card { width: 72px; border-width: 3px; border-radius: 11px; scroll-snap-align: center; cursor: pointer; transition: transform .16s, opacity .16s; }
+.my-hand { display: grid; grid-template-columns: repeat(var(--hand-columns, 7), minmax(0, 72px)); align-items: start; justify-content: center; justify-items: stretch; gap: 9px 6px; padding: 3px 16px 11px; min-height: 0; overflow: hidden; }
+.my-hand .card { width: 100%; max-width: 72px; min-width: 0; border-width: 3px; border-radius: 11px; cursor: pointer; transition: transform .16s, opacity .16s; }
 .my-hand .card.playable { transform: translateY(-3px); box-shadow: 0 7px 0 var(--acid), 0 12px 17px rgba(0,0,0,.3); }
 .my-hand .card.unplayable { opacity: .48; filter: saturate(.7); }
 .my-hand .card.drawn { outline: 3px solid var(--acid); outline-offset: 2px; }
 .my-hand .card .face { font-size: 1.7rem; }
+.my-hand.dense .card { border-width: 2px; border-radius: 9px; }
+.my-hand.dense .card .face { font-size: 1.15rem; }
+.my-hand.dense .card .corner { font-size: .58rem; }
+.my-hand.very-dense { gap: 6px 3px; padding-inline: 10px; }
+.my-hand.very-dense .card .face { font-size: .85rem; }
+.my-hand.very-dense .card .corner { font-size: .46rem; }
 .action-bar { display: flex; gap: 7px; padding: 0 16px; }
 .action-bar .btn { min-height: 42px; border-radius: 12px; padding: 0 13px; flex: 1; font-size: .82rem; }
 
@@ -176,10 +182,26 @@ input:focus { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(223,255,53,.
   .home-screen { padding-inline: 70px; }
   .lobby-content { padding-inline: 90px; }
   .card, .draw-stack, .discard-slot { width: 102px; }
-  .my-hand .card { width: 80px; }
+  .my-hand { grid-template-columns: repeat(var(--hand-columns, 12), minmax(0, 80px)); }
+  .my-hand .card { width: 100%; max-width: 80px; }
+}
+@media (max-width: 599px) {
+  .game-header { padding: max(8px, env(safe-area-inset-top)) 12px 5px; }
+  .opponents { padding: 2px 8px 4px; gap: 3px; }
+  .opponent { min-width: 58px; padding: 4px 3px; }
+  .opponent .avatar { width: 30px; height: 30px; }
+  .table-area { padding: 2px 8px; }
+  .table-center { gap: 18px; }
+  .turn-banner { margin-bottom: 7px; }
+  .card, .draw-stack, .discard-slot { width: min(22vw, 82px); }
+  .draw-stack::before, .draw-stack::after { width: calc(min(22vw, 82px) - 6px); }
+  .color-status { margin-top: 7px; }
+  .game-message { margin-top: 3px; }
+  .hand-toolbar { padding-bottom: 4px; }
+  .action-bar .btn { min-height: 44px; padding-inline: 9px; }
 }
 @media (max-height: 700px) {
   .brand-block { padding-bottom: 15px; }.brand-block h1 { font-size: 2.7rem; }.tagline { margin-top: 12px; }
   .home-screen { justify-content:flex-start; }.entry-card { padding:15px; }
-  .game-screen { grid-template-rows:auto auto minmax(190px,1fr) auto; }.card,.draw-stack,.discard-slot { width:76px; }.my-hand .card{width:64px}.hand-area{min-height:170px}
+  .game-screen { grid-template-rows:auto auto minmax(115px,1fr) auto; }.card,.draw-stack,.discard-slot { width:76px; }.my-hand .card{width:100%;max-width:64px}.hand-area{max-height:60dvh}
 }
