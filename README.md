@@ -38,7 +38,7 @@ npm run check
 
 - Chủ phòng tạo phòng, chia sẻ link/mã 5 ký tự và bắt đầu khi có từ 2 người.
 - Mỗi người nhận 7 lá. Đánh cùng màu, cùng số hoặc cùng ký hiệu.
-- `+2` được cộng dồn. Lá `Đảo chiều` đúng màu của lá `+2` gần nhất trả toàn bộ phạt cho người vừa đánh `+2`.
+- `+2` được cộng dồn. Lá `Đảo chiều` đúng màu trả toàn bộ mức phạt (`+2`, `+4`, `+8`…) cho người vừa đánh mà không đổi chiều chơi. Người bị trả phạt vẫn phải rút đủ dù đang có lá thường cùng màu hoặc cùng số.
 - `+4` không cộng dồn với `+2` nhưng được cộng dồn với `+4` khác thành `+8`, `+12`… Người nhận có thể đánh tiếp `+4`, nhận toàn bộ phạt, thách thức hoặc dùng `Đảo chiều` đúng màu đã chọn để trả toàn bộ số lá. Game cho phép đánh `+4` ở mọi thời điểm; máy chủ lưu kín việc người đánh còn lá cùng màu trước đó để xử lý thách thức.
 - Thách thức `+4` thành công khi người ra `+4` không còn lá cùng màu trước đó: người ra `+4` rút đúng 4 lá, người thách thức giữ lượt. Nếu người ra `+4` vẫn còn lá cùng màu, người thách thức rút 6 và mất lượt.
 - Mỗi lần bấm rút chỉ lấy một lá. Khi nhận phạt `+2` hoặc `+4`, người chơi rút từng lá cho đủ số phạt; nếu vẫn chưa có lá cùng màu với lá phạt (hoặc màu đã chọn của `+4`) thì tiếp tục rút từng lá. Khi có lá hợp lệ, người chơi được đánh ngay và không mất lượt.

@@ -251,6 +251,45 @@ test('A +4 → B +4 thì C nhận tổng phạt 8 lá và được đánh màu B
   assert.equal(currentPlayer(room).id, room.players[0].id);
 });
 
+test('A +4 → B +4 → C Đảo chiều đúng màu thì B rút đủ 8 và chiều không đổi', () => {
+  const room = roomWithPlayers(3);
+  fillPile(room, 40);
+  const firstWild4 = card(null, 'wild4');
+  const secondWild4 = card(null, 'wild4');
+  const reverse = card('blue', 'reverse');
+  const matchingBlue = card('blue', 'number', 6);
+  room.players[0].hand = [firstWild4, card('red', 'number', 1)];
+  room.players[1].hand = [secondWild4, matchingBlue];
+  room.players[2].hand = [reverse, card('green', 'number', 3)];
+
+  playCard(room, room.players[0].id, firstWild4.id, 'yellow');
+  playCard(room, room.players[1].id, secondWild4.id, 'blue');
+  const beforePenalty = room.players[1].hand.length;
+  playCard(room, room.players[2].id, reverse.id);
+
+  assert.equal(room.players[1].hand.length, beforePenalty + 8);
+  assert.equal(room.direction, 1);
+  assert.equal(room.pending, null);
+  assert.equal(currentPlayer(room).id, room.players[0].id);
+});
+
+test('có sẵn lá thường cùng màu vẫn phải rút đủ khi bị Đảo chiều trả phạt', () => {
+  const room = roomWithPlayers(3);
+  fillPile(room, 30);
+  const plus2 = card('red', 'draw2');
+  const reverse = card('red', 'reverse');
+  const matchingRed = card('red', 'number', 5);
+  room.players[0].hand = [plus2, matchingRed];
+  room.players[1].hand = [reverse, card('yellow', 'number', 2)];
+
+  playCard(room, room.players[0].id, plus2.id);
+  const beforePenalty = room.players[0].hand.length;
+  playCard(room, room.players[1].id, reverse.id);
+
+  assert.equal(room.players[0].hand.length, beforePenalty + 2);
+  assert.equal(room.direction, 1);
+});
+
 test('người đang UNO mất trạng thái khi bị trả phạt bằng Đảo chiều', () => {
   const room = roomWithPlayers(3);
   fillPile(room);
