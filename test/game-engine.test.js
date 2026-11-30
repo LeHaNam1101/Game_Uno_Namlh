@@ -28,14 +28,16 @@ function fillPile(room, count = 30) {
   room.drawPile = Array.from({ length: count }, (_, i) => card(['red','blue','green','yellow'][i % 4], 'number', i % 10));
 }
 
-test('trạng thái công khai chỉ hiện số lá của chính người xem', () => {
+test('trạng thái công khai hiện số lá nhưng không lộ bài của đối thủ', () => {
   const room = roomWithPlayers(3);
   room.players[0].hand = [card('red', 'number', 1), card('blue', 'number', 2)];
   room.players[1].hand = [card('green', 'number', 3)];
   const state = publicState(room, room.players[0].id);
   assert.equal(state.players[0].cardCount, 2);
-  assert.equal(state.players[1].cardCount, null);
-  assert.equal(state.players[2].cardCount, null);
+  assert.equal(state.players[1].cardCount, 1);
+  assert.equal(state.players[2].cardCount, 0);
+  assert.equal('hand' in state.players[1], false);
+  assert.deepEqual(state.hand, room.players[0].hand);
 });
 
 test('chỉ ghép cùng màu hoặc cùng số, không ghép cùng ký hiệu khác màu', () => {

@@ -394,7 +394,7 @@ export function publicState(room, viewerId, now = Date.now()) {
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
-      cardCount: p.id === viewerId ? p.hand.length : null,
+      cardCount: p.hand.length,
       connected: p.connected,
       disconnectedAt: p.disconnectedAt,
       canBeKicked: room.ownerId === viewerId && p.id !== viewerId && !p.connected &&
@@ -621,7 +621,6 @@ function resolveTurnTimeout(room, now) {
 function illegalMessage(room, selected) {
   if (room.pending?.kind === 'draw2') return 'Đang bị phạt: hãy đánh +2, dùng Đảo chiều đúng màu hoặc nhận phạt.';
   if (room.pending?.kind === 'wild4') return 'Hãy đánh tiếp +4, dùng Đảo chiều đúng màu hoặc nhận toàn bộ phạt.';
-  if (selected.type === 'wild4') return 'Không được đánh +4 khi bạn còn lá cùng màu đang hiệu lực.';
   return 'Lá này không cùng màu hoặc cùng số với lá trên bàn.';
 }
 

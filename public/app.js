@@ -162,7 +162,7 @@ function renderGame() {
       ${player.id === state.currentPlayerId ? '<i class="turn-dot"></i>' : ''}
       <span class="avatar" style="--avatar:${avatars[index % avatars.length]}">${initials(player.name)}</span>
       <span class="name">${escapeHtml(player.name)}</span>
-      <span class="cards-left">${player.connected ? (player.unoDeclared ? 'UNO!' : 'Bài đang giữ kín') : 'Mất kết nối'}</span>
+      <span class="cards-left">${player.connected ? (player.unoDeclared ? 'UNO!' : `Còn ${player.cardCount} lá`) : `Mất kết nối · còn ${player.cardCount} lá`}</span>
       ${player.canBeKicked ? `<button class="kick-player" data-player-id="${player.id}">Loại</button>` : ''}
     </div>`;
   }).join('');
@@ -305,7 +305,7 @@ function cardSymbol(card) {
   if (card.type === 'number') return card.value;
   if (card.type === 'skip') return '⊘';
   if (card.type === 'draw2') return '+2';
-  if (card.type === 'reverse') return '↻<small>+2</small>';
+  if (card.type === 'reverse') return '↻';
   if (card.type === 'wild4') return '+4';
   return '✦';
 }
