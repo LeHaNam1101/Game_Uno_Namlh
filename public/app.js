@@ -18,7 +18,7 @@ function init() {
   $('#room-code').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
   $('#start-btn').addEventListener('click', () => action('start'));
   $('#rematch-btn').addEventListener('click', () => action('rematch'));
-  $('#copy-code').addEventListener('click', copyInvite);
+  $('#copy-code').addEventListener('click', copyRoomCode);
   $('#share-btn').addEventListener('click', shareInvite);
   $('#draw-btn').addEventListener('click', () => action('draw'));
   $('#draw-stack').addEventListener('click', () => { if (state?.currentPlayerId === state?.viewerId) action('draw'); });
@@ -35,6 +35,7 @@ function init() {
     $('#color-dialog').close();
     action('play', { cardId, color: button.value });
   }));
+  applyInviteCode();
   if (session) reconnect(); else showScreen('home');
 }
 
@@ -361,16 +362,59 @@ async function leave() {
   toast('Bạn đã rời phòng.');
 }
 
-async function copyInvite() {
-  const invite = `Game bài UNO\nMã phòng: ${state.code}\n${inviteLink()}`;
-  try { await navigator.clipboard.writeText(invite); toast('Đã sao chép link và mã phòng!'); }
-  catch { await navigator.clipboard.writeText(state.code); toast('Đã sao chép mã phòng!'); }
+async function copyRoomCode() {
+  try {
+    await copyText(state.code);
+    toast(`Đã sao chép mã phòng ${state.code}!`);
+  } catch {
+    toast('Không thể sao chép mã phòng. Hãy thử lại.');
+  }
 }
 async function shareInvite() {
   const data = { title: 'Game bài UNO', text: `Vào Game bài UNO với mã phòng ${state.code} nhé!`, url: inviteLink() };
-  if (navigator.share) { try { await navigator.share(data); } catch {} } else copyInvite();
+  if (navigator.share) {
+    try { await navigator.share(data); }
+    catch (error) { if (error.name !== 'AbortError') toast('Không thể mở bảng chia sẻ.'); }
+    return;
+  }
+  try {
+    await copyText(inviteLink());
+    toast('Đã sao chép link phòng để gửi cho bạn bè!');
+  } catch {
+    toast('Không thể sao chép link phòng. Hãy thử lại.');
+  }
 }
-function inviteLink() { return `${location.origin}/`; }
+function inviteLink() {
+  const url = new URL(location.pathname || '/', location.origin);
+  url.searchParams.set('room', state.code);
+  return url.toString();
+}
+
+function applyInviteCode() {
+  const code = new URLSearchParams(location.search).get('room')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  if (!code) return;
+  $('#room-code').value = code;
+  if (session && session.code !== code) clearSession();
+}
+
+async function copyText(value) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {}
+  }
+  const input = document.createElement('textarea');
+  input.value = value;
+  input.setAttribute('readonly', '');
+  input.style.position = 'fixed';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  input.select();
+  const copied = document.execCommand('copy');
+  input.remove();
+  if (!copied) throw new Error('Clipboard is unavailable');
+}
 
 async function api(url, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
