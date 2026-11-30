@@ -67,8 +67,10 @@ test('không có màu đã chọn thì rút đến khi gặp đúng màu và có
   const yellow = card('yellow', 'number', 6);
   const anotherWild = card(null, 'wild');
   room.drawPile = [yellow, anotherWild, card('green', 'number', 2)];
+  assert.equal(drawAction(room, player.id).canPlay, false);
+  assert.equal(drawAction(room, player.id).canPlay, false);
   const result = drawAction(room, player.id);
-  assert.equal(result.drew, 3);
+  assert.equal(result.drew, 1);
   assert.equal(result.canPlay, true);
   assert.equal(room.drawnThisTurn.cardId, yellow.id);
   assert.equal(player.hand.some((item) => item.id === anotherWild.id), true);
@@ -119,8 +121,10 @@ test('không có lá hợp lệ thì rút từng lá đến khi gặp lá cùng 
   player.hand = [card('blue', 'number', 1)];
   const playable = card('blue', 'number', 5);
   room.drawPile = [playable, card('green', 'number', 3), card('yellow', 'number', 2)];
+  assert.equal(drawAction(room, player.id).canPlay, false);
+  assert.equal(drawAction(room, player.id).canPlay, false);
   const result = drawAction(room, player.id);
-  assert.equal(result.drew, 3);
+  assert.equal(result.drew, 1);
   assert.equal(result.canPlay, true);
   assert.equal(room.drawnThisTurn.cardId, playable.id);
   assert.equal(currentPlayer(room).id, player.id);
@@ -132,8 +136,10 @@ test('hết chồng bài mà không có lá hợp lệ thì mất lượt', () =
   const nextId = room.players[1].id;
   player.hand = [card('blue', 'number', 1)];
   room.drawPile = [card('green', 'number', 3), card('yellow', 'number', 2)];
+  assert.equal(drawAction(room, player.id).drew, 1);
+  assert.equal(drawAction(room, player.id).drew, 1);
   const result = drawAction(room, player.id);
-  assert.equal(result.drew, 2);
+  assert.equal(result.drew, 0);
   assert.equal(result.canPlay, false);
   assert.equal(currentPlayer(room).id, nextId);
 });
@@ -216,7 +222,7 @@ test('A +4 chọn vàng → B Đảo chiều vàng → A rút 4', () => {
   assert.equal(currentPlayer(room).id, room.players[2].id);
 });
 
-test('Đảo chiều sai màu không thể trả +4; nhận phạt rút 4 và mất lượt', () => {
+test('Đảo chiều sai màu không thể trả +4; rút từng lá phạt rồi được đánh', () => {
   const room = roomWithPlayers(3);
   fillPile(room);
   const wild4 = card(null, 'wild4');
@@ -226,9 +232,69 @@ test('Đảo chiều sai màu không thể trả +4; nhận phạt rút 4 và m�
   room.players[2].hand = [card('green', 'number', 3)];
   playCard(room, room.players[0].id, wild4.id, 'yellow');
   assert.equal(canPlay(room, room.players[1], wrongReverse), false);
-  drawAction(room, room.players[1].id);
+  for (let i = 0; i < 3; i += 1) assert.equal(drawAction(room, room.players[1].id).canPlay, false);
+  const result = drawAction(room, room.players[1].id);
+  assert.equal(result.canPlay, true);
   assert.equal(room.players[1].hand.length, 5);
+  assert.equal(currentPlayer(room).id, room.players[1].id);
+  const playable = room.players[1].hand.find((item) => item.id === room.drawnThisTurn.cardId);
+  assert.equal(playable.color, 'yellow');
+  playCard(room, room.players[1].id, playable.id);
   assert.equal(currentPlayer(room).id, room.players[2].id);
+});
+
+test('nhận +2 phải rút tiếp đến khi trên tay có màu của lá phạt', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  player.hand = [];
+  room.pending = { kind: 'draw2', amount: 2, color: 'red', lastAttackerId: room.players[2].id };
+  room.drawPile = [
+    card('red', 'number', 4),
+    card('green', 'number', 3),
+    card('blue', 'number', 2),
+  ];
+
+  assert.equal(drawAction(room, player.id).remaining, 1);
+  assert.equal(drawAction(room, player.id).remaining, 0);
+  const result = drawAction(room, player.id);
+
+  assert.equal(result.penaltyAmount, 2);
+  assert.equal(result.drew, 1);
+  assert.equal(result.canPlay, true);
+  assert.equal(player.hand.length, 3);
+  assert.equal(player.hand.some((item) => item.color === 'red'), true);
+  assert.equal(currentPlayer(room).id, player.id);
+  playCard(room, player.id, room.drawnThisTurn.cardId);
+  assert.equal(currentPlayer(room).id, room.players[1].id);
+});
+
+test('nhận +4 phải rút tiếp đến khi trên tay có màu đã chọn', () => {
+  const room = roomWithPlayers(3);
+  const player = room.players[0];
+  player.hand = [card('red', 'number', 9)];
+  room.discardPile = [card(null, 'wild4')];
+  room.effectiveColor = 'yellow';
+  room.pending = { kind: 'wild4', amount: 4, color: 'yellow', lastAttackerId: room.players[2].id, wasLegal: true };
+  room.drawPile = [
+    card('yellow', 'number', 6),
+    card('red', 'number', 5),
+    card('blue', 'number', 4),
+    card('green', 'number', 3),
+    card('red', 'number', 2),
+    card('blue', 'number', 1),
+  ];
+
+  for (let i = 0; i < 5; i += 1) assert.equal(drawAction(room, player.id).canPlay, false);
+  const result = drawAction(room, player.id);
+
+  assert.equal(result.penaltyAmount, 4);
+  assert.equal(result.drew, 1);
+  assert.equal(result.canPlay, true);
+  assert.equal(player.hand.length, 7);
+  assert.equal(player.hand.some((item) => item.color === 'yellow'), true);
+  assert.equal(currentPlayer(room).id, player.id);
+  playCard(room, player.id, room.drawnThisTurn.cardId);
+  assert.equal(currentPlayer(room).id, room.players[1].id);
 });
 
 test('thách thức +4 thành công khi người đánh còn lá cùng màu cũ', () => {
