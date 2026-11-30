@@ -120,6 +120,7 @@ export function startGame(room, requesterId, deckOverride = null) {
 
 export function canPlay(room, player, candidate) {
   if (!candidate) return false;
+  if (room.pending?.drawing) return false;
   if (room.pending?.kind === 'draw2') {
     return candidate.type === 'draw2' || (candidate.type === 'reverse' && candidate.color === room.pending.color);
   }
@@ -164,13 +165,14 @@ export function playCard(room, playerId, cardId, chosenColor = null) {
   if (isPenaltyReturn) {
     const attacker = room.players.find((p) => p.id === room.pending.lastAttackerId);
     const amount = room.pending.kind === 'wild4' ? 4 : room.pending.amount;
-    drawMany(room, attacker, amount);
+    const penaltyColor = room.pending.color;
+    const drew = drawPenaltyUntilColor(room, attacker, amount, penaltyColor);
     room.pending = null;
     player.unoDeclared = player.hand.length === 1 && player.unoDeclared;
     setUnoWindowAfterPlay(room, player);
     if (finishIfEmpty(room, player)) return;
     advance(room, 1);
-    update(room, `${player.name} trả phạt! ${attacker.name} rút ${amount} lá.`);
+    update(room, `${player.name} trả phạt! ${attacker.name} rút ${drew} lá (phạt ${amount}, tới khi có màu ${COLOR_LABELS[penaltyColor]}).`);
     return;
   }
 
@@ -219,34 +221,52 @@ export function drawAction(room, playerId) {
   closeUnoWindow(room);
   if (room.pending) {
     const amount = room.pending.kind === 'wild4' ? 4 : room.pending.amount;
-    drawMany(room, player, amount);
-    room.pending = null;
-    room.drawnThisTurn = null;
+    const penaltyColor = room.pending.color;
+    if (!room.pending.drawing) {
+      room.pending.drawing = true;
+      room.pending.remaining = amount;
+    }
+    const drawn = drawOne(room, player);
     player.unoDeclared = false;
-    advance(room, 1);
-    update(room, `${player.name} rút ${amount} lá và mất lượt`);
-    return { drew: amount, canPlay: false };
+    if (!drawn) {
+      room.pending = null;
+      room.drawnThisTurn = null;
+      advance(room, 1);
+      update(room, `Không còn lá để rút, ${player.name} mất lượt`);
+      return { drew: 0, penaltyAmount: amount, canPlay: false };
+    }
+    if (room.pending.remaining > 0) room.pending.remaining -= 1;
+    if (room.pending.remaining > 0) {
+      update(room, `${player.name} rút 1 lá phạt, còn ${room.pending.remaining}/${amount} lá`);
+      return { drew: 1, penaltyAmount: amount, remaining: room.pending.remaining, canPlay: false };
+    }
+    const playable = player.hand.find((candidate) => candidate.color === penaltyColor);
+    if (!playable) {
+      update(room, `${player.name} đã rút đủ ${amount} lá phạt, tiếp tục rút từng lá đến màu ${COLOR_LABELS[penaltyColor]}`);
+      return { drew: 1, penaltyAmount: amount, remaining: 0, canPlay: false };
+    }
+    room.pending = null;
+    room.drawnThisTurn = { playerId, cardId: playable.id, fromPenalty: true };
+    update(room, `${player.name} đã rút đủ phạt và có thể đánh lá màu ${COLOR_LABELS[penaltyColor]}`);
+    return { drew: 1, penaltyAmount: amount, remaining: 0, canPlay: true, cardId: playable.id };
   }
   assert(!room.drawnThisTurn, 'Bạn đã rút bài trong lượt này.');
   assert(!player.hand.some((candidate) => canPlay(room, player, candidate)),
     'Bạn đang có lá hợp lệ, hãy đánh lá đó.');
-  let drawn = null;
-  let amount = 0;
-  do {
-    drawn = drawOne(room, player);
-    if (drawn) amount += 1;
-  } while (drawn && !canPlay(room, player, drawn));
+  const drawn = drawOne(room, player);
   player.unoDeclared = false;
   if (!drawn) {
     advance(room, 1);
-    update(room, amount > 0
-      ? `${player.name} đã rút ${amount} lá nhưng không còn lá hợp lệ và mất lượt`
-      : 'Không còn lá nào để rút, người chơi mất lượt');
-    return { drew: amount, canPlay: false };
+    update(room, 'Không còn lá nào để rút, người chơi mất lượt');
+    return { drew: 0, canPlay: false };
+  }
+  if (!canPlay(room, player, drawn)) {
+    update(room, `${player.name} rút 1 lá chưa hợp lệ, hãy rút tiếp`);
+    return { drew: 1, canPlay: false };
   }
   room.drawnThisTurn = { playerId, cardId: drawn.id };
-  update(room, `${player.name} rút ${amount} lá và có thể đánh ngay`);
-  return { drew: amount, canPlay: true, cardId: drawn.id };
+  update(room, `${player.name} rút được lá hợp lệ và có thể đánh ngay`);
+  return { drew: 1, canPlay: true, cardId: drawn.id };
 }
 
 export function passAfterDraw(room, playerId) {
@@ -264,11 +284,12 @@ export function challengeWild4(room, playerId) {
   const challenger = currentPlayer(room);
   const offender = room.players.find((p) => p.id === room.pending.lastAttackerId);
   const success = !room.pending.wasLegal;
+  const penaltyColor = room.pending.color;
   room.pending = null;
   room.drawnThisTurn = null;
   if (success) {
-    drawMany(room, offender, 4);
-    update(room, `Thách thức thành công! ${offender.name} rút 4 lá.`);
+    const drew = drawPenaltyUntilColor(room, offender, 4, penaltyColor);
+    update(room, `Thách thức thành công! ${offender.name} rút ${drew} lá (phạt 4, tới khi có màu ${COLOR_LABELS[penaltyColor]}).`);
   } else {
     drawMany(room, challenger, 6);
     advance(room, 1);
@@ -357,7 +378,9 @@ export function publicState(room, viewerId) {
       kind: room.pending.kind,
       amount: room.pending.kind === 'wild4' ? 4 : room.pending.amount,
       color: room.pending.color,
-      canChallenge: room.pending.kind === 'wild4' && current?.id === viewerId,
+      drawing: Boolean(room.pending.drawing),
+      remaining: room.pending.drawing ? room.pending.remaining : (room.pending.kind === 'wild4' ? 4 : room.pending.amount),
+      canChallenge: room.pending.kind === 'wild4' && !room.pending.drawing && current?.id === viewerId,
     } : null,
     drawnCardId: room.drawnThisTurn?.playerId === viewerId ? room.drawnThisTurn.cardId : null,
     unoTargetId: room.unoWindow?.playerId || null,
@@ -443,6 +466,15 @@ function drawMany(room, player, amount) {
   for (let i = 0; i < amount; i += 1) {
     if (!drawOne(room, player)) break;
   }
+}
+
+function drawPenaltyUntilColor(room, player, amount, color) {
+  const before = player.hand.length;
+  drawMany(room, player, amount);
+  while (color && !player.hand.some((candidate) => candidate.color === color)) {
+    if (!drawOne(room, player)) break;
+  }
+  return player.hand.length - before;
 }
 
 function refillDrawPile(room) {
