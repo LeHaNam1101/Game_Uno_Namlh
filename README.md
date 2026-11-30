@@ -1,6 +1,6 @@
 # Game bài UNO
 
-Game bài online 2–6 người. Mỗi người nhận 7 lá và người đầu tiên tự đánh một lá để mở bàn. Lượt sau đánh lá cùng màu, lá số cùng số hoặc lá chức năng hợp lệ. Nếu không có lá hợp lệ, máy chủ rút từng lá đến khi gặp lá có thể đánh; nếu chồng bài hết sau khi xáo lại thì người chơi mất lượt. Toàn bộ luật và trạng thái bài được máy chủ xác thực; trình duyệt không biết bài của người khác.
+Game bài online 2–6 người. Mỗi người nhận 7 lá và người đầu tiên tự đánh một lá để mở bàn. Lượt sau đánh lá cùng màu, lá số cùng số hoặc lá chức năng hợp lệ. Nếu không có lá hợp lệ, người chơi bấm rút từng lá cho đến khi gặp lá có thể đánh; nếu chồng bài hết sau khi xáo lại thì người chơi mất lượt. Toàn bộ luật và trạng thái bài được máy chủ xác thực; trình duyệt không biết bài của người khác.
 
 ## Chạy trên máy
 
@@ -39,8 +39,9 @@ npm run check
 - Chủ phòng tạo phòng, chia sẻ link/mã 5 ký tự và bắt đầu khi có từ 2 người.
 - Mỗi người nhận 7 lá. Đánh cùng màu, cùng số hoặc cùng ký hiệu.
 - `+2` được cộng dồn. Lá `Đảo chiều` đúng màu của lá `+2` gần nhất trả toàn bộ phạt cho người vừa đánh `+2`.
-- `+4` không cộng dồn với `+2`. Người nhận có thể nhận phạt, thách thức hoặc dùng `Đảo chiều` đúng màu đã chọn để trả 4 lá. Game cho phép người chơi liều đánh `+4` khi còn màu hợp lệ để cơ chế thách thức có ý nghĩa; máy chủ lưu bằng chứng kín và xử phạt nếu bị bắt đúng.
-- Thách thức `+4` thành công: người ra `+4` trái luật rút 4, người thách thức giữ lượt. Thất bại: người thách thức rút 6 và mất lượt.
+- `+4` không cộng dồn với `+2` nhưng được cộng dồn với `+4` khác thành `+8`, `+12`… Người nhận có thể đánh tiếp `+4`, nhận toàn bộ phạt, thách thức hoặc dùng `Đảo chiều` đúng màu đã chọn để trả toàn bộ số lá. Game cho phép đánh `+4` ở mọi thời điểm; máy chủ lưu kín việc người đánh còn lá cùng màu trước đó để xử lý thách thức.
+- Thách thức `+4` thành công khi người ra `+4` không còn lá cùng màu trước đó: người ra `+4` rút đúng 4 lá, người thách thức giữ lượt. Nếu người ra `+4` vẫn còn lá cùng màu, người thách thức rút 6 và mất lượt.
+- Mỗi lần bấm rút chỉ lấy một lá. Khi nhận phạt `+2` hoặc `+4`, người chơi rút từng lá cho đủ số phạt; nếu vẫn chưa có lá cùng màu với lá phạt (hoặc màu đã chọn của `+4`) thì tiếp tục rút từng lá. Khi có lá hợp lệ, người chơi được đánh ngay và không mất lượt.
 - Nút `UNO!` có thể bấm khi còn 2 lá trước khi đánh lá áp chót, hoặc ngay khi còn 1 lá. Người khác có thể bắt lỗi trước hành động tiếp theo.
 - Phiên chơi được lưu trong `localStorage`, vì vậy tải lại trang sẽ tự vào lại đúng phòng và đúng tay bài.
 

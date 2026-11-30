@@ -4,6 +4,13 @@ export const COLORS = ['red', 'yellow', 'green', 'blue'];
 export const COLOR_LABELS = { red: 'Đỏ', yellow: 'Vàng', green: 'Xanh lá', blue: 'Xanh dương' };
 export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
+export const PRESENCE_TIMEOUT_MS = 5_000;
+export const OWNER_TRANSFER_MS = 15_000;
+export const OFFLINE_TURN_GRACE_MS = 15_000;
+export const TURN_TIMEOUT_MS = 45_000;
+export const KICK_AFTER_MS = 30_000;
+export const AUTO_REMOVE_AFTER_MS = 120_000;
+export const MAX_MISSED_TURNS = 2;
 
 const uid = (prefix = '') => `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
 
@@ -52,6 +59,8 @@ export function createRoom(ownerName, random = Math.random) {
     unoWindow: null,
     winnerId: null,
     turnNumber: 0,
+    turnStartedAt: null,
+    turnDeadlineAt: null,
     message: `${owner.name} đã tạo phòng`,
     revision: 1,
     recentActions: new Map(),
@@ -67,6 +76,9 @@ export function makePlayer(name, isOwner = false) {
     name: cleanName(name),
     hand: [],
     connected: true,
+    lastSeenAt: Date.now(),
+    disconnectedAt: null,
+    missedTurns: 0,
     isOwner,
     unoDeclared: false,
     joinedAt: Date.now(),
@@ -96,6 +108,7 @@ export function startGame(room, requesterId, deckOverride = null) {
   room.players.forEach((p) => {
     p.hand = [];
     p.unoDeclared = false;
+    p.missedTurns = 0;
     p.isOwner = p.id === room.ownerId;
   });
   room.direction = 1;
@@ -115,6 +128,7 @@ export function startGame(room, requesterId, deckOverride = null) {
   }
   room.effectiveColor = null;
   room.status = 'playing';
+  setTurnDeadline(room);
   update(room, `${currentPlayer(room).name} đánh lá mở bàn`);
 }
 
@@ -125,7 +139,7 @@ export function canPlay(room, player, candidate) {
     return candidate.type === 'draw2' || (candidate.type === 'reverse' && candidate.color === room.pending.color);
   }
   if (room.pending?.kind === 'wild4') {
-    return candidate.type === 'reverse' && candidate.color === room.pending.color;
+    return candidate.type === 'wild4' || (candidate.type === 'reverse' && candidate.color === room.pending.color);
   }
   const top = topCard(room);
   if (!top) return true;
@@ -133,8 +147,8 @@ export function canPlay(room, player, candidate) {
   // Lá Đổi màu khác không được dùng để né màu và vòng rút chỉ dừng ở đúng màu đó.
   if (top.type === 'wild') return candidate.color === room.effectiveColor;
   if (candidate.type === 'wild') return true;
-  // +4 có thể được đánh như một cú "liều"; máy chủ ghi lại tính hợp lệ bí mật
-  // để người kế tiếp có thể thách thức. Nếu bị phát hiện, người đánh chịu phạt.
+  // +4 có thể được đánh ở mọi thời điểm; máy chủ ghi kín việc người đánh còn
+  // lá cùng màu trước đó để xử lý luật thách thức của phòng.
   if (candidate.type === 'wild4') return true;
   if (top.type === 'wild4') return candidate.color === room.effectiveColor;
   return candidate.color === room.effectiveColor ||
@@ -144,10 +158,11 @@ export function canPlay(room, player, candidate) {
 export function playCard(room, playerId, cardId, chosenColor = null) {
   requireTurn(room, playerId);
   const player = currentPlayer(room);
+  recordTurnActivity(player);
   const cardIndex = player.hand.findIndex((c) => c.id === cardId);
   assert(cardIndex >= 0, 'Bạn không có lá bài này.');
   const selected = player.hand[cardIndex];
-  assert(!room.drawnThisTurn || room.drawnThisTurn.cardId === selected.id,
+  assert(!room.drawnThisTurn || room.drawnThisTurn.fromPenalty || room.drawnThisTurn.cardId === selected.id,
     'Sau khi rút, bạn chỉ có thể đánh ngay lá vừa rút.');
   assert(canPlay(room, player, selected), illegalMessage(room, selected));
   if (selected.type === 'wild' || selected.type === 'wild4') {
@@ -164,9 +179,10 @@ export function playCard(room, playerId, cardId, chosenColor = null) {
 
   if (isPenaltyReturn) {
     const attacker = room.players.find((p) => p.id === room.pending.lastAttackerId);
-    const amount = room.pending.kind === 'wild4' ? 4 : room.pending.amount;
+    const amount = room.pending.amount;
     const penaltyColor = room.pending.color;
     const drew = drawPenaltyUntilColor(room, attacker, amount, penaltyColor);
+    attacker.unoDeclared = false;
     room.pending = null;
     player.unoDeclared = player.hand.length === 1 && player.unoDeclared;
     setUnoWindowAfterPlay(room, player);
@@ -186,11 +202,11 @@ export function playCard(room, playerId, cardId, chosenColor = null) {
   } else if (selected.type === 'wild4') {
     room.pending = {
       kind: 'wild4',
-      amount: 4,
+      amount: (room.pending?.kind === 'wild4' ? room.pending.amount : 0) + 4,
       color: chosenColor,
       lastAttackerId: player.id,
       priorColor: previousColor,
-      wasLegal: !player.hand.some((c) => c.color === previousColor),
+      hadPriorColor: Boolean(previousColor) && player.hand.some((c) => c.color === previousColor),
     };
   }
 
@@ -218,9 +234,10 @@ export function playCard(room, playerId, cardId, chosenColor = null) {
 export function drawAction(room, playerId) {
   requireTurn(room, playerId);
   const player = currentPlayer(room);
+  recordTurnActivity(player);
   closeUnoWindow(room);
   if (room.pending) {
-    const amount = room.pending.kind === 'wild4' ? 4 : room.pending.amount;
+    const amount = room.pending.amount;
     const penaltyColor = room.pending.color;
     if (!room.pending.drawing) {
       room.pending.drawing = true;
@@ -271,6 +288,7 @@ export function drawAction(room, playerId) {
 
 export function passAfterDraw(room, playerId) {
   requireTurn(room, playerId);
+  recordTurnActivity(currentPlayer(room));
   assert(room.drawnThisTurn?.playerId === playerId, 'Bạn chỉ có thể kết thúc sau khi vừa rút lá hợp lệ.');
   room.drawnThisTurn = null;
   advance(room, 1);
@@ -279,19 +297,23 @@ export function passAfterDraw(room, playerId) {
 
 export function challengeWild4(room, playerId) {
   requireTurn(room, playerId);
+  recordTurnActivity(currentPlayer(room));
   assert(room.pending?.kind === 'wild4', 'Không có lá +4 để thách thức.');
   closeUnoWindow(room);
   const challenger = currentPlayer(room);
   const offender = room.players.find((p) => p.id === room.pending.lastAttackerId);
-  const success = !room.pending.wasLegal;
-  const penaltyColor = room.pending.color;
+  const success = !room.pending.hadPriorColor;
   room.pending = null;
   room.drawnThisTurn = null;
   if (success) {
-    const drew = drawPenaltyUntilColor(room, offender, 4, penaltyColor);
-    update(room, `Thách thức thành công! ${offender.name} rút ${drew} lá (phạt 4, tới khi có màu ${COLOR_LABELS[penaltyColor]}).`);
+    const before = offender.hand.length;
+    drawMany(room, offender, 4);
+    const drew = offender.hand.length - before;
+    offender.unoDeclared = false;
+    update(room, `Thách thức thành công! ${offender.name} không có lá cùng màu và phải rút ${drew} lá.`);
   } else {
     drawMany(room, challenger, 6);
+    challenger.unoDeclared = false;
     advance(room, 1);
     update(room, `Thách thức thất bại! ${challenger.name} rút 6 lá và mất lượt.`);
   }
@@ -348,20 +370,25 @@ export function leaveRoom(room, playerId) {
       room.winnerId = room.players[0].id;
       room.pending = null;
       room.unoWindow = null;
+      room.turnStartedAt = null;
+      room.turnDeadlineAt = null;
       update(room, `${leaving.name} đã rời phòng. ${room.players[0].name} thắng ván!`);
       return { empty: false };
     }
     const preservedId = currentId === playerId ? nextId : currentId;
     const preservedIndex = room.players.findIndex((player) => player.id === preservedId);
     room.currentIndex = preservedIndex >= 0 ? preservedIndex : 0;
-    if (currentId === playerId) room.turnNumber += 1;
+    if (currentId === playerId) {
+      room.turnNumber += 1;
+      setTurnDeadline(room);
+    }
   }
 
   update(room, `${leaving.name} đã rời phòng`);
   return { empty: false };
 }
 
-export function publicState(room, viewerId) {
+export function publicState(room, viewerId, now = Date.now()) {
   const viewer = room.players.find((p) => p.id === viewerId);
   assert(viewer, 'Bạn không còn trong phòng.');
   const current = room.status === 'playing' ? currentPlayer(room) : null;
@@ -376,24 +403,32 @@ export function publicState(room, viewerId) {
     topCard: topCard(room),
     pending: room.pending ? {
       kind: room.pending.kind,
-      amount: room.pending.kind === 'wild4' ? 4 : room.pending.amount,
+      amount: room.pending.amount,
       color: room.pending.color,
       drawing: Boolean(room.pending.drawing),
-      remaining: room.pending.drawing ? room.pending.remaining : (room.pending.kind === 'wild4' ? 4 : room.pending.amount),
+      remaining: room.pending.drawing ? room.pending.remaining : room.pending.amount,
       canChallenge: room.pending.kind === 'wild4' && !room.pending.drawing && current?.id === viewerId,
     } : null,
-    drawnCardId: room.drawnThisTurn?.playerId === viewerId ? room.drawnThisTurn.cardId : null,
+    drawnCardId: room.drawnThisTurn?.playerId === viewerId && !room.drawnThisTurn.fromPenalty
+      ? room.drawnThisTurn.cardId
+      : null,
+    canPlayAfterPenalty: room.drawnThisTurn?.playerId === viewerId && Boolean(room.drawnThisTurn.fromPenalty),
     unoTargetId: room.unoWindow?.playerId || null,
     winnerId: room.winnerId,
     message: room.message,
     revision: room.revision,
     turnNumber: room.turnNumber,
+    turnDeadlineAt: room.turnDeadlineAt,
+    serverTime: now,
     drawCount: room.drawPile.length,
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
       cardCount: p.id === viewerId ? p.hand.length : null,
       connected: p.connected,
+      disconnectedAt: p.disconnectedAt,
+      canBeKicked: room.ownerId === viewerId && p.id !== viewerId && !p.connected &&
+        now - p.disconnectedAt >= KICK_AFTER_MS,
       isOwner: p.id === room.ownerId,
       unoDeclared: p.unoDeclared,
     })),
@@ -411,6 +446,54 @@ export function validateAction(room, playerId, actionId) {
     room.recentActions.delete(oldest);
   }
   return true;
+}
+
+export function markPlayerSeen(room, player, now = Date.now()) {
+  const reconnected = !player.connected;
+  player.lastSeenAt = now;
+  player.connected = true;
+  player.disconnectedAt = null;
+  if (reconnected) update(room, `${player.name} đã kết nối lại`);
+}
+
+export function kickPlayer(room, requesterId, targetId, now = Date.now()) {
+  assert(room.ownerId === requesterId, 'Chỉ chủ phòng mới có thể loại người chơi.');
+  assert(targetId !== requesterId, 'Bạn không thể tự loại mình.');
+  const target = room.players.find((player) => player.id === targetId);
+  assert(target, 'Không tìm thấy người chơi.');
+  assert(!target.connected && target.disconnectedAt && now - target.disconnectedAt >= KICK_AFTER_MS,
+    'Chỉ có thể loại người chơi đã mất kết nối ít nhất 30 giây.');
+  return leaveRoom(room, targetId);
+}
+
+export function processRoomTimers(room, now = Date.now()) {
+  for (const player of room.players) {
+    if (player.connected && now - player.lastSeenAt >= PRESENCE_TIMEOUT_MS) {
+      player.connected = false;
+      player.disconnectedAt = player.lastSeenAt + PRESENCE_TIMEOUT_MS;
+      update(room, `${player.name} đang mất kết nối`);
+    }
+  }
+
+  transferOfflineOwner(room, now);
+
+  if (room.status === 'playing') {
+    const current = currentPlayer(room);
+    if (current && !current.connected) {
+      const offlineDeadline = current.disconnectedAt + OFFLINE_TURN_GRACE_MS;
+      room.turnDeadlineAt = Math.min(room.turnDeadlineAt || offlineDeadline, offlineDeadline);
+    }
+    if (room.turnDeadlineAt && now >= room.turnDeadlineAt) resolveTurnTimeout(room, now);
+  }
+
+  const expired = room.players.filter((player) => !player.connected && player.disconnectedAt &&
+    now - player.disconnectedAt >= AUTO_REMOVE_AFTER_MS);
+  for (const player of expired) {
+    if (!room.players.some((candidate) => candidate.id === player.id)) continue;
+    const result = leaveRoom(room, player.id);
+    if (result.empty) return { empty: true };
+  }
+  return { empty: room.players.length === 0 };
 }
 
 export function currentPlayer(room) {
@@ -444,6 +527,7 @@ function advance(room, steps) {
   room.drawnThisTurn = null;
   const next = currentPlayer(room);
   if (next) next.unoDeclared = next.hand.length === 1 && next.unoDeclared;
+  setTurnDeadline(room);
 }
 
 function playerAtOffset(room, offset) {
@@ -502,13 +586,71 @@ function finishIfEmpty(room, player) {
   room.winnerId = player.id;
   room.pending = null;
   room.unoWindow = null;
+  room.turnStartedAt = null;
+  room.turnDeadlineAt = null;
   update(room, `${player.name} đã thắng ván!`);
   return true;
 }
 
+function recordTurnActivity(player) {
+  if (player) player.missedTurns = 0;
+}
+
+function setTurnDeadline(room, now = Date.now()) {
+  if (room.status !== 'playing') return;
+  room.turnStartedAt = now;
+  room.turnDeadlineAt = now + TURN_TIMEOUT_MS;
+}
+
+function transferOfflineOwner(room, now) {
+  if (room.status !== 'lobby' && room.status !== 'finished') return;
+  const owner = room.players.find((player) => player.id === room.ownerId);
+  if (!owner || owner.connected || !owner.disconnectedAt || now - owner.disconnectedAt < OWNER_TRANSFER_MS) return;
+  const replacement = room.players
+    .filter((player) => player.connected)
+    .sort((a, b) => a.joinedAt - b.joinedAt)[0];
+  if (!replacement) return;
+  room.ownerId = replacement.id;
+  room.players.forEach((player) => { player.isOwner = player.id === room.ownerId; });
+  update(room, `${replacement.name} đã trở thành chủ phòng`);
+}
+
+function resolveTurnTimeout(room, now) {
+  const player = currentPlayer(room);
+  if (!player) return;
+  closeUnoWindow(room);
+  player.missedTurns += 1;
+  let drew = 0;
+
+  if (room.pending) {
+    const total = room.pending.amount;
+    const required = room.pending.drawing ? room.pending.remaining : total;
+    drew = drawPenaltyUntilColor(room, player, required, room.pending.color);
+    room.pending = null;
+    room.drawnThisTurn = null;
+    player.unoDeclared = false;
+  } else if (!player.hand.some((candidate) => canPlay(room, player, candidate))) {
+    let drawn;
+    do {
+      drawn = drawOne(room, player);
+      if (drawn) drew += 1;
+    } while (drawn && !canPlay(room, player, drawn));
+    if (drew) player.unoDeclared = false;
+  }
+
+  const missedTurns = player.missedTurns;
+  advance(room, 1);
+  update(room, `${player.name} hết giờ${drew ? ` và tự động rút ${drew} lá` : ''}; lượt đã được chuyển.`);
+
+  if (missedTurns >= MAX_MISSED_TURNS && room.players.some((candidate) => candidate.id === player.id)) {
+    leaveRoom(room, player.id);
+  }
+  if (room.status === 'playing' && room.turnDeadlineAt <= now) setTurnDeadline(room, now);
+}
+
 function illegalMessage(room, selected) {
   if (room.pending?.kind === 'draw2') return 'Đang bị phạt: hãy đánh +2, dùng Đảo chiều đúng màu hoặc nhận phạt.';
-  if (room.pending?.kind === 'wild4') return 'Hãy dùng Đảo chiều đúng màu, thách thức +4 hoặc nhận phạt.';
+  if (room.pending?.kind === 'wild4') return 'Hãy đánh tiếp +4, dùng Đảo chiều đúng màu, thách thức hoặc nhận toàn bộ phạt.';
   if (selected.type === 'wild4') return 'Không được đánh +4 khi bạn còn lá cùng màu đang hiệu lực.';
   return 'Lá này không cùng màu hoặc cùng số với lá trên bàn.';
 }

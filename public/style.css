@@ -74,9 +74,12 @@ input:focus { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(223,255,53,.
 .players-heading span { color: var(--muted); }
 .lobby-players { display: grid; gap: 8px; }
 .lobby-player { display: flex; align-items: center; gap: 12px; padding: 11px 12px; background: #1c202f; border: 1px solid #2d3245; border-radius: 15px; }
+.lobby-player.offline, .opponent.offline { opacity: .62; border-color: rgba(240,68,82,.48); }
 .avatar { width: 39px; height: 39px; border-radius: 50%; display: grid; place-items: center; color: #121521; font-weight: 950; background: var(--avatar, var(--acid)); }
 .lobby-player strong { flex: 1; }
+.connection-state { color: var(--muted); font-size: .66rem; }
 .host-pill { border: 1px solid #596078; color: #b9bfd1; border-radius: 20px; padding: 4px 8px; font-size: .65rem; font-weight: 800; }
+.kick-player { border: 1px solid rgba(240,68,82,.65); border-radius: 10px; padding: 4px 7px; background: rgba(240,68,82,.12); color: #ff9ca5; font-size: .65rem; font-weight: 900; cursor: pointer; }
 .bottom-action { position: fixed; z-index: 10; bottom: 0; width: min(100%,760px); padding: 14px 22px max(16px, env(safe-area-inset-bottom)); background: linear-gradient(transparent,#10131f 18%); }
 .bottom-action .btn { width: 100%; }
 .bottom-action p { text-align: center; color: var(--muted); font-size: .73rem; margin: 7px 0 0; }
@@ -126,23 +129,24 @@ input:focus { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(223,255,53,.
 .color-status i { width: 10px; height: 10px; border-radius: 50%; background: var(--effective, #777); }
 .color-status strong { color: var(--ink); }
 .game-message { margin: 5px 0 0; color: #adb3c4; font-size: .72rem; text-align: center; min-height: 1em; }
-.hand-area { background: linear-gradient(180deg,rgba(25,29,43,.82),#151824); border-top: 1px solid #2d3244; padding: 8px 0 max(10px, env(safe-area-inset-bottom)); min-height: 0; max-height: 58dvh; overflow: hidden; }
+.hand-area { background: linear-gradient(180deg,rgba(25,29,43,.82),#151824); border-top: 1px solid #2d3244; padding: 8px 0 max(10px, env(safe-area-inset-bottom)); min-height: 0; max-height: 62dvh; overflow: hidden; }
 .hand-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 0 16px 6px; color: var(--muted); font-size: .67rem; letter-spacing: .08em; font-weight: 800; }
 .hand-toolbar b { background: #353b50; color: var(--ink); border-radius: 10px; padding: 2px 6px; }
 .uno-btn { border: 2px solid var(--acid); color: var(--acid); background: transparent; border-radius: 11px; padding: 6px 12px; font-weight: 1000; transform: rotate(-2deg); cursor: pointer; }
 .uno-btn:not(:disabled) { color: var(--acid-ink); background: var(--acid); animation: pulse 1.2s infinite; }
 .uno-btn:disabled { opacity: .4; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(223,255,53,.1); } }
-.my-hand { display: grid; grid-template-columns: repeat(var(--hand-columns, 7), minmax(0, 72px)); align-items: start; justify-content: center; justify-items: stretch; gap: 9px 6px; padding: 3px 16px 11px; min-height: 0; overflow: hidden; }
-.my-hand .card { width: 100%; max-width: 72px; min-width: 0; border-width: 3px; border-radius: 11px; cursor: pointer; transition: transform .16s, opacity .16s; }
+.my-hand { display: grid; grid-template-columns: repeat(var(--hand-columns, 7), var(--hand-card-width, 72px)); align-items: start; justify-content: center; justify-items: stretch; gap: var(--hand-gap, 6px); padding: 3px 10px 11px; width: 100%; min-height: 0; overflow: hidden; }
+.my-hand .card { width: var(--hand-card-width, 72px); max-width: none; min-width: 0; border-width: clamp(1px, calc(var(--hand-card-width, 72px) * .045), 3px); border-radius: clamp(4px, calc(var(--hand-card-width, 72px) * .15), 11px); cursor: pointer; transition: transform .16s, opacity .16s; }
 .my-hand .card.playable { transform: translateY(-3px); box-shadow: 0 7px 0 var(--acid), 0 12px 17px rgba(0,0,0,.3); }
 .my-hand .card.unplayable { opacity: .48; filter: saturate(.7); }
 .my-hand .card.drawn { outline: 3px solid var(--acid); outline-offset: 2px; }
-.my-hand .card .face { font-size: 1.7rem; }
+.my-hand .card .face { font-size: clamp(.55rem, calc(var(--hand-card-width, 72px) * .38), 1.7rem); }
+.my-hand .card .corner { font-size: clamp(.36rem, calc(var(--hand-card-width, 72px) * .13), .74rem); }
 .my-hand.dense .card { border-width: 2px; border-radius: 9px; }
 .my-hand.dense .card .face { font-size: 1.15rem; }
 .my-hand.dense .card .corner { font-size: .58rem; }
-.my-hand.very-dense { gap: 6px 3px; padding-inline: 10px; }
+.my-hand.very-dense { padding-inline: 6px; }
 .my-hand.very-dense .card .face { font-size: .85rem; }
 .my-hand.very-dense .card .corner { font-size: .46rem; }
 .action-bar { display: flex; gap: 7px; padding: 0 16px; }
@@ -182,8 +186,8 @@ input:focus { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(223,255,53,.
   .home-screen { padding-inline: 70px; }
   .lobby-content { padding-inline: 90px; }
   .card, .draw-stack, .discard-slot { width: 102px; }
-  .my-hand { grid-template-columns: repeat(var(--hand-columns, 12), minmax(0, 80px)); }
-  .my-hand .card { width: 100%; max-width: 80px; }
+  .my-hand { grid-template-columns: repeat(var(--hand-columns, 12), var(--hand-card-width, 80px)); }
+  .my-hand .card { width: var(--hand-card-width, 80px); max-width: none; }
 }
 @media (max-width: 599px) {
   .game-header { padding: max(8px, env(safe-area-inset-top)) 12px 5px; }
@@ -203,5 +207,5 @@ input:focus { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(223,255,53,.
 @media (max-height: 700px) {
   .brand-block { padding-bottom: 15px; }.brand-block h1 { font-size: 2.7rem; }.tagline { margin-top: 12px; }
   .home-screen { justify-content:flex-start; }.entry-card { padding:15px; }
-  .game-screen { grid-template-rows:auto auto minmax(115px,1fr) auto; }.card,.draw-stack,.discard-slot { width:76px; }.my-hand .card{width:100%;max-width:64px}.hand-area{max-height:60dvh}
+  .game-screen { grid-template-rows:auto auto minmax(115px,1fr) auto; }.card,.draw-stack,.discard-slot { width:76px; }.my-hand .card{width:var(--hand-card-width,64px);max-width:none}.hand-area{max-height:64dvh}
 }

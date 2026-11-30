@@ -18,12 +18,12 @@
         </div>
         <p class="eyebrow">GAME BÀI ONLINE</p>
         <h1>Game bài<br><em>UNO</em></h1>
-        <p class="tagline">Đổi màu. Lật thế cờ.<br>Chơi ngay với hội bạn.</p>
+        <p class="tagline">Luật rừng.<br>Chơi ngay với hội bạn.</p>
       </section>
 
       <section class="entry-card">
         <label for="nickname">Biệt danh của bạn</label>
-        <input id="nickname" maxlength="18" autocomplete="nickname" placeholder="Ví dụ: Nam ngầu">
+        <input id="nickname" maxlength="18" autocomplete="nickname" placeholder="Ví dụ: Nam Đẹp Trai">
         <button id="create-btn" class="btn btn-primary">Tạo phòng mới</button>
         <div class="or"><span>hoặc tham gia</span></div>
         <div class="join-row">
@@ -63,7 +63,7 @@
       <header class="game-header">
         <div>
           <span class="game-room">PHÒNG <b id="game-code">-----</b></span>
-          <span id="direction-badge" class="direction-badge">↻ Xuôi chiều</span>
+          <span id="direction-badge" class="direction-badge">↻ NamDEV</span>
         </div>
         <div class="header-actions">
           <button id="rules-btn" class="icon-btn" aria-label="Xem luật">?</button>
@@ -93,7 +93,7 @@
         </div>
         <div id="my-hand" class="my-hand" aria-label="Bài của bạn"></div>
         <div id="action-bar" class="action-bar">
-          <button id="draw-btn" class="btn btn-light">Rút đến lá hợp lệ</button>
+          <button id="draw-btn" class="btn btn-light">Rút 1 lá</button>
           <button id="pass-btn" class="btn btn-light hidden">Kết thúc lượt</button>
           <button id="challenge-btn" class="btn btn-danger hidden">Thách thức +4</button>
           <button id="catch-btn" class="btn btn-danger hidden">Bắt lỗi UNO!</button>
@@ -106,7 +106,7 @@
       <div class="result-mark">↻</div>
       <p class="eyebrow">KẾT THÚC VÁN</p>
       <h2 id="result-title">Bạn thắng!</h2>
-      <p id="result-copy">Một cú đổi chiều ngoạn mục.</p>
+      <p id="result-copy">Bạn đẳng cấp vãi lòng!</p>
       <div id="result-players" class="result-players"></div>
       <div class="result-actions">
         <button id="rematch-btn" class="btn btn-primary">Chơi lại cùng phòng</button>
@@ -135,9 +135,12 @@
       <div class="rules-copy">
         <p>Mỗi người nhận 7 lá. Người đầu tiên tự đánh một lá để mở bàn.</p>
         <p>Đánh lá cùng <b>màu</b>, lá số cùng <b>số</b> hoặc lá chức năng hợp lệ. Nếu không có lá đánh được, máy chủ rút từng lá đến khi gặp lá hợp lệ.</p>
-        <p>Lá vừa rút hợp lệ có thể đánh ngay. Nếu chồng bài hết sau khi xáo lại mà vẫn không có lá hợp lệ, người chơi mất lượt.</p>
+        <p>Mỗi lần bấm chỉ rút 1 lá. Nếu chưa hợp lệ, người chơi tiếp tục bấm rút; lá vừa rút hợp lệ có thể đánh ngay.</p>
+          <p>Mỗi lượt có <b>45 giây</b>. Người mất kết nối được chờ thêm tối đa 15 giây trong lượt; hết giờ hệ thống tự xử lý và chuyển lượt.</p>
         <p><b>+2</b> có thể cộng dồn. Dùng <b>Đảo chiều đúng màu</b> để trả toàn bộ phạt cho người vừa đánh +2.</p>
-        <p>Với <b>+4</b>, bạn có thể nhận phạt, thách thức hoặc dùng Đảo chiều đúng màu đã chọn để trả 4 lá.</p>
+          <p>Người nhận <b>+4</b> có thể đánh tiếp một lá +4 để cộng dồn thành +8, +12… Người nhận phạt phải rút đủ tổng số lá, sau đó đánh lá đúng màu được chọn; nếu chưa có màu đó thì tiếp tục rút từng lá.</p>
+          <p>Khi thách thức <b>+4</b>, nếu người vừa đánh +4 không còn lá cùng màu trước đó thì người đó phải rút đúng 4 lá. Nếu vẫn còn lá cùng màu, người thách thức rút 6 lá và mất lượt.</p>
+          <p>Khi nhận <b>+2</b> hoặc <b>+4</b>, hãy rút từng lá cho đủ phạt rồi rút tiếp đến khi có đúng màu. Sau đó người nhận phạt được chọn đánh <b>bất kỳ lá hợp lệ nào</b> và không mất lượt.</p>
         <p>Hô <b>UNO!</b> khi còn 1 lá. Quên hô và bị bắt lỗi sẽ phải rút 2.</p>
       </div>
       <button value="close" class="btn btn-primary">Đã hiểu</button>

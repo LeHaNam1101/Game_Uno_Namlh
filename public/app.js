@@ -6,7 +6,9 @@ const avatars = ['#dfff35', '#ff7f8a', '#70a3ff', '#66d89a', '#ffd45c', '#c38aff
 let session = loadSession();
 let state = null;
 let pollTimer = null;
+let clockTimer = null;
 let sending = false;
+let stateReceivedAt = Date.now();
 
 init();
 
@@ -80,9 +82,18 @@ async function refresh() {
   if (!session || sending) return;
   try {
     const next = await api(`/api/rooms/${session.code}/state`);
-    if (!state || next.revision !== state.revision || next.status !== state.status) {
+    const presenceChanged = !state || next.ownerId !== state.ownerId || next.players.some((player, index) => {
+      const previous = state.players[index];
+      return !previous || player.id !== previous.id || player.connected !== previous.connected ||
+        player.canBeKicked !== previous.canBeKicked;
+    });
+    if (!state || next.revision !== state.revision || next.status !== state.status || presenceChanged) {
       state = next;
       render();
+    } else {
+      state.serverTime = next.serverTime;
+      state.turnDeadlineAt = next.turnDeadlineAt;
+      stateReceivedAt = Date.now();
     }
   } catch (error) {
     if (error.status === 401 || error.status === 404) {
@@ -109,6 +120,7 @@ async function action(name, body = {}) {
 
 function render() {
   if (!state) return;
+  stateReceivedAt = Date.now();
   if (state.status === 'lobby') renderLobby();
   else if (state.status === 'playing') renderGame();
   else renderResult();
@@ -119,18 +131,22 @@ function renderLobby() {
   $('#lobby-code').textContent = state.code;
   $('#player-count').textContent = `${state.players.length}/6`;
   $('#lobby-players').innerHTML = state.players.map((player, index) => `
-    <div class="lobby-player">
+    <div class="lobby-player ${player.connected ? '' : 'offline'}">
       <span class="avatar" style="--avatar:${avatars[index % avatars.length]}">${initials(player.name)}</span>
       <strong>${escapeHtml(player.name)}${player.id === state.viewerId ? ' (Bạn)' : ''}</strong>
+      <span class="connection-state">${player.connected ? 'Đang online' : 'Mất kết nối'}</span>
       ${player.isOwner ? '<span class="host-pill">CHỦ PHÒNG</span>' : ''}
+      ${player.canBeKicked ? `<button class="kick-player" data-player-id="${player.id}">Loại</button>` : ''}
     </div>`).join('');
   const isOwner = state.ownerId === state.viewerId;
+  const connectedCount = state.players.filter((player) => player.connected).length;
   $('#start-btn').classList.toggle('hidden', !isOwner);
-  $('#start-btn').disabled = sending || state.players.length < 2;
+  $('#start-btn').disabled = sending || connectedCount < 2;
   $('#start-note').textContent = isOwner
-    ? (state.players.length < 2 ? 'Cần ít nhất 2 người để bắt đầu' : 'Mọi người đã sẵn sàng?')
+    ? (connectedCount < 2 ? 'Cần ít nhất 2 người đang kết nối để bắt đầu' : 'Mọi người đã sẵn sàng?')
     : 'Đang chờ chủ phòng bắt đầu';
   $('#lobby-message').textContent = state.message;
+  bindKickButtons();
 }
 
 function renderGame() {
@@ -142,22 +158,27 @@ function renderGame() {
   const others = state.players.filter((p) => p.id !== state.viewerId);
   $('#opponents').innerHTML = others.map((player) => {
     const index = state.players.findIndex((p) => p.id === player.id);
-    return `<div class="opponent ${player.id === state.currentPlayerId ? 'active' : ''}">
+    return `<div class="opponent ${player.id === state.currentPlayerId ? 'active' : ''} ${player.connected ? '' : 'offline'}">
       ${player.id === state.currentPlayerId ? '<i class="turn-dot"></i>' : ''}
       <span class="avatar" style="--avatar:${avatars[index % avatars.length]}">${initials(player.name)}</span>
       <span class="name">${escapeHtml(player.name)}</span>
-      <span class="cards-left">${player.unoDeclared ? 'UNO!' : 'Bài đang giữ kín'}</span>
+      <span class="cards-left">${player.connected ? (player.unoDeclared ? 'UNO!' : 'Bài đang giữ kín') : 'Mất kết nối'}</span>
+      ${player.canBeKicked ? `<button class="kick-player" data-player-id="${player.id}">Loại</button>` : ''}
     </div>`;
   }).join('');
   const mine = state.currentPlayerId === state.viewerId;
-  $('#turn-banner').textContent = mine ? 'Tới lượt bạn' : `Lượt của ${current?.name || '…'}`;
   $('#turn-banner').classList.toggle('mine', mine);
+  updateTurnCountdown();
   $('#discard-slot').innerHTML = state.topCard ? cardHtml(state.topCard) : '';
   $('#draw-count').textContent = state.drawCount;
   $('#color-status').style.setProperty('--effective', colorValue(state.effectiveColor));
   $('#color-status strong').textContent = colors[state.effectiveColor] || '—';
   $('#game-message').textContent = state.pending
-    ? (state.pending.kind === 'draw2' ? `Phạt đang cộng dồn: +${state.pending.amount}` : `Đang chờ xử lý +4 · Màu ${colors[state.pending.color]}`)
+    ? (state.pending.drawing
+      ? (state.pending.remaining > 0
+        ? `Đang rút phạt từng lá · còn ${state.pending.remaining}/${state.pending.amount}`
+        : `Đã đủ số phạt · rút tiếp đến màu ${colors[state.pending.color]}`)
+      : (state.pending.kind === 'draw2' ? `Phạt đang cộng dồn: +${state.pending.amount}` : `Phạt +4 đang cộng dồn: +${state.pending.amount} · Màu ${colors[state.pending.color]}`))
     : state.message;
   $('#my-card-count').textContent = me?.cardCount || 0;
   $('#my-hand').innerHTML = state.hand.map((card) => {
@@ -169,7 +190,24 @@ function renderGame() {
   $$('.hand-card').forEach((element) => element.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); chooseCard(element.dataset.cardId); }
   }));
+  bindKickButtons();
   renderControls();
+}
+
+function updateTurnCountdown() {
+  if (!state || state.status !== 'playing') return;
+  const current = state.players.find((player) => player.id === state.currentPlayerId);
+  const mine = state.currentPlayerId === state.viewerId;
+  const serverNow = (state.serverTime || Date.now()) + (Date.now() - stateReceivedAt);
+  const remaining = Math.max(0, Math.ceil(((state.turnDeadlineAt || serverNow) - serverNow) / 1000));
+  const connection = current?.connected ? '' : ' · đang chờ kết nối lại';
+  $('#turn-banner').textContent = `${mine ? 'Tới lượt bạn' : `Lượt của ${current?.name || '…'}`} · ${remaining}s${connection}`;
+}
+
+function bindKickButtons() {
+  $$('.kick-player').forEach((button) => button.addEventListener('click', () => {
+    action('kick', { playerId: button.dataset.playerId });
+  }));
 }
 
 function updateHandLayout() {
@@ -177,21 +215,33 @@ function updateHandLayout() {
   if (!hand || !state || state.status !== 'playing') return;
   const count = state.hand.length;
   const desktop = window.matchMedia('(min-width: 600px)').matches;
-  const baseColumns = desktop ? 12 : 7;
-  const maxRows = desktop ? 2 : 3;
-  const columns = Math.max(1, Math.min(count, Math.max(baseColumns, Math.ceil(count / maxRows))));
+  const cardsPerRow = desktop ? 12 : 7;
+  const rows = Math.max(1, Math.min(3, Math.ceil(count / cardsPerRow)));
+  const columns = Math.max(1, Math.ceil(count / rows));
+  const padding = desktop ? 32 : 20;
+  const availableWidth = Math.max(160, (hand.clientWidth || window.innerWidth) - padding);
+  const maxWidth = desktop ? 80 : 72;
+  const initialGap = columns > 12 ? 2 : columns > 8 ? 4 : 6;
+  const cardWidth = Math.max(10, Math.min(maxWidth, (availableWidth - initialGap * (columns - 1)) / columns));
+  const gap = cardWidth < 24 ? 1 : cardWidth < 42 ? 3 : initialGap;
   hand.style.setProperty('--hand-columns', columns);
-  hand.classList.toggle('dense', columns > 8);
-  hand.classList.toggle('very-dense', columns > 12);
+  hand.style.setProperty('--hand-card-width', `${Math.floor(cardWidth)}px`);
+  hand.style.setProperty('--hand-gap', `${gap}px`);
+  hand.classList.toggle('dense', cardWidth < 50);
+  hand.classList.toggle('very-dense', cardWidth < 30);
 }
 
 function renderControls() {
   if (!state || state.status !== 'playing') return;
   const me = state.players.find((p) => p.id === state.viewerId);
   const mine = state.currentPlayerId === state.viewerId;
-  const waitingAfterDraw = Boolean(state.drawnCardId);
+  const waitingAfterDraw = Boolean(state.drawnCardId || state.canPlayAfterPenalty);
   $('#draw-btn').classList.toggle('hidden', !mine || waitingAfterDraw);
-  $('#draw-btn').textContent = state.pending ? `Nhận phạt +${state.pending.amount}` : 'Rút đến lá hợp lệ';
+  $('#draw-btn').textContent = state.pending
+    ? (state.pending.drawing
+      ? (state.pending.remaining > 0 ? `Rút 1 lá phạt · còn ${state.pending.remaining}` : `Rút 1 lá · tìm màu ${colors[state.pending.color]}`)
+      : `Nhận phạt +${state.pending.amount} · rút 1 lá`)
+    : 'Rút 1 lá';
   $('#draw-btn').disabled = sending;
   $('#pass-btn').classList.toggle('hidden', !mine || !waitingAfterDraw);
   $('#pass-btn').disabled = sending;
@@ -232,9 +282,10 @@ function chooseCard(cardId) {
 
 function canPlayLocal(card) {
   if (!card) return false;
-  if (state.drawnCardId && card.id !== state.drawnCardId) return false;
+  if (state.drawnCardId && !state.canPlayAfterPenalty && card.id !== state.drawnCardId) return false;
+  if (state.pending?.drawing) return false;
   if (state.pending?.kind === 'draw2') return card.type === 'draw2' || (card.type === 'reverse' && card.color === state.pending.color);
-  if (state.pending?.kind === 'wild4') return card.type === 'reverse' && card.color === state.pending.color;
+  if (state.pending?.kind === 'wild4') return card.type === 'wild4' || (card.type === 'reverse' && card.color === state.pending.color);
   if (!state.topCard) return true;
   if (state.topCard.type === 'wild') return card.color === state.effectiveColor;
   if (card.type === 'wild') return true;
@@ -273,8 +324,14 @@ function showScreen(name) {
 function startPolling() {
   stopPolling();
   pollTimer = setInterval(refresh, 900);
+  clockTimer = setInterval(updateTurnCountdown, 250);
 }
-function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+function stopPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  if (clockTimer) clearInterval(clockTimer);
+  pollTimer = null;
+  clockTimer = null;
+}
 
 function saveSession(data) {
   session = { code: data.code, token: data.token, playerId: data.playerId };

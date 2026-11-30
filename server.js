@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   catchUno, challengeWild4, createRoom, declareUno, drawAction, joinRoom,
-  leaveRoom, passAfterDraw, playCard, publicState, startGame, validateAction,
+  kickPlayer, leaveRoom, markPlayerSeen, passAfterDraw, playCard, processRoomTimers,
+  publicState, startGame, validateAction,
 } from './src/game-engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -51,14 +52,22 @@ async function handleApi(req, res) {
     const body = await bodyJson(req);
     const existing = body.token && room.players.find((p) => p.token === body.token);
     const player = existing || joinRoom(room, body.name);
-    player.connected = true;
+    markPlayerSeen(room, player);
     return sendJson(res, 200, sessionPayload(room, player));
   }
 
   const token = req.headers['x-player-token'] || url.searchParams.get('token');
   const player = room.players.find((p) => p.token === token);
   if (!player) return sendJson(res, 401, { error: 'Phiên chơi không hợp lệ. Hãy vào lại phòng.' });
-  player.connected = true;
+  markPlayerSeen(room, player);
+  const timerResult = processRoomTimers(room);
+  if (timerResult.empty) {
+    rooms.delete(code);
+    return sendJson(res, 404, { error: 'Phòng đã kết thúc.' });
+  }
+  if (!room.players.some((candidate) => candidate.id === player.id)) {
+    return sendJson(res, 401, { error: 'Bạn đã bị loại khỏi phòng do không hoạt động.' });
+  }
 
   if (req.method === 'GET' && action === 'state') return sendJson(res, 200, publicState(room, player.id));
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Phương thức không được hỗ trợ.' });
@@ -72,6 +81,10 @@ async function handleApi(req, res) {
   else if (action === 'challenge') challengeWild4(room, player.id);
   else if (action === 'uno') declareUno(room, player.id);
   else if (action === 'catch-uno') catchUno(room, player.id);
+  else if (action === 'kick') {
+    const result = kickPlayer(room, player.id, body.playerId);
+    if (result.empty) rooms.delete(code);
+  }
   else if (action === 'leave') {
     const result = leaveRoom(room, player.id);
     if (result.empty) rooms.delete(code);
@@ -118,6 +131,13 @@ function sendJson(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(value));
 }
+
+setInterval(() => {
+  for (const [code, room] of rooms) {
+    const result = processRoomTimers(room);
+    if (result.empty) rooms.delete(code);
+  }
+}, 2_000).unref();
 
 setInterval(() => {
   const cutoff = Date.now() - 12 * 60 * 60 * 1000;
