@@ -147,8 +147,7 @@ export function canPlay(room, player, candidate) {
   // Lá Đổi màu khác không được dùng để né màu và vòng rút chỉ dừng ở đúng màu đó.
   if (top.type === 'wild') return candidate.color === room.effectiveColor;
   if (candidate.type === 'wild') return true;
-  // +4 có thể được đánh ở mọi thời điểm; máy chủ ghi kín việc người đánh còn
-  // lá cùng màu trước đó để xử lý luật thách thức của phòng.
+  // +4 có thể được đánh ở mọi thời điểm.
   if (candidate.type === 'wild4') return true;
   if (top.type === 'wild4') return candidate.color === room.effectiveColor;
   return candidate.color === room.effectiveColor ||
@@ -170,7 +169,6 @@ export function playCard(room, playerId, cardId, chosenColor = null) {
   }
 
   closeUnoWindow(room);
-  const previousColor = room.effectiveColor;
   player.hand.splice(cardIndex, 1);
   room.discardPile.push(selected);
   room.drawnThisTurn = null;
@@ -205,8 +203,6 @@ export function playCard(room, playerId, cardId, chosenColor = null) {
       amount: (room.pending?.kind === 'wild4' ? room.pending.amount : 0) + 4,
       color: chosenColor,
       lastAttackerId: player.id,
-      priorColor: previousColor,
-      hadPriorColor: Boolean(previousColor) && player.hand.some((c) => c.color === previousColor),
     };
   }
 
@@ -293,31 +289,6 @@ export function passAfterDraw(room, playerId) {
   room.drawnThisTurn = null;
   advance(room, 1);
   update(room, `${room.players.find((p) => p.id === playerId).name} giữ lá vừa rút`);
-}
-
-export function challengeWild4(room, playerId) {
-  requireTurn(room, playerId);
-  recordTurnActivity(currentPlayer(room));
-  assert(room.pending?.kind === 'wild4', 'Không có lá +4 để thách thức.');
-  closeUnoWindow(room);
-  const challenger = currentPlayer(room);
-  const offender = room.players.find((p) => p.id === room.pending.lastAttackerId);
-  const success = !room.pending.hadPriorColor;
-  room.pending = null;
-  room.drawnThisTurn = null;
-  if (success) {
-    const before = offender.hand.length;
-    drawMany(room, offender, 4);
-    const drew = offender.hand.length - before;
-    offender.unoDeclared = false;
-    update(room, `Thách thức thành công! ${offender.name} không có lá cùng màu và phải rút ${drew} lá.`);
-  } else {
-    drawMany(room, challenger, 6);
-    challenger.unoDeclared = false;
-    advance(room, 1);
-    update(room, `Thách thức thất bại! ${challenger.name} rút 6 lá và mất lượt.`);
-  }
-  return success;
 }
 
 export function declareUno(room, playerId) {
@@ -407,7 +378,6 @@ export function publicState(room, viewerId, now = Date.now()) {
       color: room.pending.color,
       drawing: Boolean(room.pending.drawing),
       remaining: room.pending.drawing ? room.pending.remaining : room.pending.amount,
-      canChallenge: room.pending.kind === 'wild4' && !room.pending.drawing && current?.id === viewerId,
     } : null,
     drawnCardId: room.drawnThisTurn?.playerId === viewerId && !room.drawnThisTurn.fromPenalty
       ? room.drawnThisTurn.cardId
@@ -650,7 +620,7 @@ function resolveTurnTimeout(room, now) {
 
 function illegalMessage(room, selected) {
   if (room.pending?.kind === 'draw2') return 'Đang bị phạt: hãy đánh +2, dùng Đảo chiều đúng màu hoặc nhận phạt.';
-  if (room.pending?.kind === 'wild4') return 'Hãy đánh tiếp +4, dùng Đảo chiều đúng màu, thách thức hoặc nhận toàn bộ phạt.';
+  if (room.pending?.kind === 'wild4') return 'Hãy đánh tiếp +4, dùng Đảo chiều đúng màu hoặc nhận toàn bộ phạt.';
   if (selected.type === 'wild4') return 'Không được đánh +4 khi bạn còn lá cùng màu đang hiệu lực.';
   return 'Lá này không cùng màu hoặc cùng số với lá trên bàn.';
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canPlay, card, catchUno, challengeWild4, createRoom, currentPlayer,
+  canPlay, card, catchUno, createRoom, currentPlayer,
   declareUno, drawAction, joinRoom, kickPlayer, leaveRoom, markPlayerSeen, playCard,
   processRoomTimers, publicState, startGame, KICK_AFTER_MS, MAX_MISSED_TURNS,
   OFFLINE_TURN_GRACE_MS, OWNER_TRANSFER_MS, PRESENCE_TIMEOUT_MS,
@@ -358,7 +358,7 @@ test('nhận +4 phải rút tiếp đến khi trên tay có màu đã chọn', (
   player.hand = [card('red', 'number', 9)];
   room.discardPile = [card(null, 'wild4')];
   room.effectiveColor = 'yellow';
-  room.pending = { kind: 'wild4', amount: 4, color: 'yellow', lastAttackerId: room.players[2].id, hadPriorColor: false };
+  room.pending = { kind: 'wild4', amount: 4, color: 'yellow', lastAttackerId: room.players[2].id };
   room.drawPile = [
     card('yellow', 'number', 6),
     card('red', 'number', 5),
@@ -399,62 +399,6 @@ test('rút đủ phạt được chọn bất kỳ lá hợp lệ nào trên tay
   playCard(room, player.id, chosenRed.id);
   assert.equal(room.discardPile.at(-1).id, chosenRed.id);
   assert.equal(currentPlayer(room).id, room.players[2].id);
-});
-
-test('thách thức +4 thành công khi người đánh không còn lá cùng màu cũ', () => {
-  const room = roomWithPlayers(3);
-  fillPile(room);
-  const wild4 = card(null, 'wild4');
-  room.players[0].hand = [wild4, card('blue', 'number', 7), card('green', 'number', 1)];
-  room.players[1].hand = [card('yellow', 'number', 2)];
-  room.players[2].hand = [card('green', 'number', 3)];
-  playCard(room, room.players[0].id, wild4.id, 'yellow');
-  assert.equal(room.pending.hadPriorColor, false);
-  const success = challengeWild4(room, room.players[1].id);
-  assert.equal(success, true);
-  assert.equal(room.players[0].hand.length, 6);
-  assert.equal(currentPlayer(room).id, room.players[1].id);
-});
-
-test('người đang UNO mất trạng thái khi thách thức +4 thành công khiến họ bị phạt', () => {
-  const room = roomWithPlayers(3);
-  fillPile(room);
-  const wild4 = card(null, 'wild4');
-  const offender = room.players[0];
-  offender.hand = [wild4, card('blue', 'number', 7)];
-  room.players[1].hand = [card('yellow', 'number', 2)];
-
-  declareUno(room, offender.id);
-  playCard(room, offender.id, wild4.id, 'yellow');
-  assert.equal(offender.unoDeclared, true);
-  assert.equal(challengeWild4(room, room.players[1].id), true);
-  assert.equal(offender.unoDeclared, false);
-});
-
-test('thách thức +4 sai: người thách thức rút 6 và mất lượt', () => {
-  const room = roomWithPlayers(3);
-  fillPile(room);
-  room.pending = { kind: 'wild4', amount: 4, color: 'yellow', lastAttackerId: room.players[0].id, hadPriorColor: true };
-  room.currentIndex = 1;
-  room.players[1].hand = [card('blue', 'number', 2)];
-  const success = challengeWild4(room, room.players[1].id);
-  assert.equal(success, false);
-  assert.equal(room.players[1].hand.length, 7);
-  assert.equal(currentPlayer(room).id, room.players[2].id);
-});
-
-test('người đang UNO mất trạng thái khi thách thức +4 thất bại', () => {
-  const room = roomWithPlayers(3);
-  fillPile(room);
-  const challenger = room.players[1];
-  room.pending = { kind: 'wild4', amount: 4, color: 'yellow', lastAttackerId: room.players[0].id, hadPriorColor: true };
-  room.currentIndex = 1;
-  challenger.hand = [card('blue', 'number', 2)];
-  declareUno(room, challenger.id);
-
-  assert.equal(challenger.unoDeclared, true);
-  assert.equal(challengeWild4(room, challenger.id), false);
-  assert.equal(challenger.unoDeclared, false);
 });
 
 test('Đảo chiều thường trong ván 2 người cho người đánh đi tiếp', () => {

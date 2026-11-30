@@ -23,7 +23,6 @@ function init() {
   $('#draw-btn').addEventListener('click', () => action('draw'));
   $('#draw-stack').addEventListener('click', () => { if (state?.currentPlayerId === state?.viewerId) action('draw'); });
   $('#pass-btn').addEventListener('click', () => action('pass'));
-  $('#challenge-btn').addEventListener('click', () => action('challenge'));
   $('#uno-btn').addEventListener('click', () => action('uno'));
   $('#catch-btn').addEventListener('click', () => action('catch-uno'));
   $('#rules-btn').addEventListener('click', () => $('#rules-dialog').showModal());
@@ -246,8 +245,6 @@ function renderControls() {
   $('#draw-btn').disabled = sending;
   $('#pass-btn').classList.toggle('hidden', !mine || !waitingAfterDraw);
   $('#pass-btn').disabled = sending;
-  $('#challenge-btn').classList.toggle('hidden', !(mine && state.pending?.canChallenge));
-  $('#challenge-btn').disabled = sending;
   $('#catch-btn').classList.toggle('hidden', !state.unoTargetId || state.unoTargetId === state.viewerId);
   $('#catch-btn').disabled = sending;
   $('#uno-btn').disabled = sending || !(me?.cardCount === 1 || (mine && me?.cardCount === 2));
@@ -258,7 +255,7 @@ function renderResult() {
   const winner = state.players.find((p) => p.id === state.winnerId);
   const won = state.winnerId === state.viewerId;
   $('#result-title').textContent = won ? 'Bạn thắng!' : `${winner?.name || 'Ai đó'} thắng!`;
-  $('#result-copy').textContent = won ? 'Một cú đổi chiều ngoạn mục.' : 'Ván sau lật ngược tình thế nhé.';
+  $('#result-copy').textContent = won ? 'Bạn đẳng cấp vãi linh hồn!' : 'Ván sau lật ngược tình thế nhé.';
   const ordered = [...state.players].sort((a, b) => Number(b.id === state.winnerId) - Number(a.id === state.winnerId));
   $('#result-players').innerHTML = ordered.map((player) => `
     <div class="result-player">

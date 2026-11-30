@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  catchUno, challengeWild4, createRoom, declareUno, drawAction, joinRoom,
+  catchUno, createRoom, declareUno, drawAction, joinRoom,
   kickPlayer, leaveRoom, markPlayerSeen, passAfterDraw, playCard, processRoomTimers,
   publicState, startGame, validateAction,
 } from './src/game-engine.js';
@@ -78,7 +78,6 @@ async function handleApi(req, res) {
   else if (action === 'play') playCard(room, player.id, body.cardId, body.color);
   else if (action === 'draw') drawAction(room, player.id);
   else if (action === 'pass') passAfterDraw(room, player.id);
-  else if (action === 'challenge') challengeWild4(room, player.id);
   else if (action === 'uno') declareUno(room, player.id);
   else if (action === 'catch-uno') catchUno(room, player.id);
   else if (action === 'kick') {
